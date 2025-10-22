@@ -159,6 +159,8 @@ int ktfs_cntl(struct uio* uio, int cmd, void* arg) {
  */
 void ktfs_flush(struct filesystem* fs) {
     // FIXME
+    // if an error occrus in this function, do nothing and return
+    // errata !!!!!!!!!!!!!!!!!!!!!!
     return;
 }
 

@@ -8,9 +8,9 @@
 
 #include "uioimpl.h"
 
-#define KTFS_BLKSZ 512
-#define KTFS_INOSZ 32
-#define KTFS_DENSZ 16
+#define KTFS_BLKSZ 512      // 512 bytes per block
+#define KTFS_INOSZ 32       // 32 inodes in one block
+#define KTFS_DENSZ 16       // 16 dentry in one block
 #define KTFS_MAX_FILENAME_LEN KTFS_DENSZ - sizeof(uint16_t) - sizeof(uint8_t)
 #define KTFS_NUM_DIRECT_DATA_BLOCKS 4
 #define KTFS_NUM_INDIRECT_BLOCKS 1

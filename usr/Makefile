@@ -9,7 +9,7 @@ LD=$(TOOLPREFIX)ld
 OBJCOPY=$(TOOLPREFIX)objcopy
 OBJDUMP=$(TOOLPREFIX)objdump
 
-UMODE := 1
+UMODE := 0 	# changed from 1 to 0 in errata
 
 ULIB_OBJS = \
 	uio.o \
@@ -25,7 +25,7 @@ ifeq ($(UMODE), 1)
 endif
 
 ALL_TARGETS = \
-	hello \
+	hello #\
 	shell \
 	cat \
 	wc \
