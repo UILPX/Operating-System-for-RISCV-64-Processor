@@ -41,6 +41,16 @@
 // INTERNAL CONSTANT DEFINITIONS
 //
 
+// vioblk request types
+#define VIRTIO_BLK_T_IN           0 
+#define VIRTIO_BLK_T_OUT          1 
+#define VIRTIO_BLK_T_FLUSH        4 
+#define VIRTIO_BLK_T_GET_ID       8 
+#define VIRTIO_BLK_T_GET_LIFETIME 10 
+#define VIRTIO_BLK_T_DISCARD      11 
+#define VIRTIO_BLK_T_WRITE_ZEROES 13 
+#define VIRTIO_BLK_T_SECURE_ERASE   14
+
 // VirtIO block device feature bits (number, *not* mask)
 
 #define VIRTIO_BLK_F_SIZE_MAX 1
@@ -54,6 +64,38 @@
 #define VIRTIO_BLK_F_MQ 12
 #define VIRTIO_BLK_F_DISCARD 13
 #define VIRTIO_BLK_F_WRITE_ZEROES 14
+
+
+// INTERNAL TYPE DEFINITIONS
+//
+
+struct vioblk_storage {
+    struct storage base;
+    volatile struct virtio_mmio_regs *regs;//virtio regs
+    int irqno;
+
+    struct vq { // virtqueue
+        struct virtq_desc* desc;
+        struct virtq_avail* avail; // avail idx increments when request gets made
+        struct virtq_used* used; // device writes here
+    } vq;
+
+    char opened; 
+    uint16_t last_used;
+    struct condition data_ready;
+    unsigned int blksz; 
+    unsigned long long capacity; // total storage capacity in bytes
+};
+
+// request can be read, write, disard, write zeroes, flush, get  device  ID string command, secure erase
+// or get device lifetime
+struct virtio_blk_req {
+    uint32_t type;
+    uint32_t reserved;
+    uint64_t sector;
+    uint8_t* data; // buffer
+    uint8_t status;
+};
 
 // INTERNAL FUNCTION DECLARATIONS
 //
