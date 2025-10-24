@@ -20,6 +20,7 @@
 #include "intr.h"
 #include "conf.h"
 #include "see.h" // for set_stcmp
+#include <stddef.h>     // for NULL definition
 
 // EXPORTED GLOBAL VARIABLE DEFINITIONS
 // 
