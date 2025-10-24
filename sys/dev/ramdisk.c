@@ -106,6 +106,11 @@ static int ramdisk_open(struct storage *sto) {
  */
 static void ramdisk_close(struct storage *sto) {
     // FIXME
+    if(sto == NULL){
+        return;
+    }
+    struct ramdisk * rd = (struct ramdisk *)sto;
+    kfree(rd);
     return;
 }
 
@@ -125,7 +130,7 @@ static long ramdisk_fetch(struct storage *sto, unsigned long long pos, void *buf
     if(sto == NULL){
         return -EINVAL;
     }
-    struct ramdisk * rd = sto;
+    struct ramdisk * rd = (struct ramdisk *)sto;
     // check if pos is out of index
     if(pos > rd->size){
         return -EINVAL;
@@ -184,7 +189,7 @@ static int ramdisk_cntl(struct storage *sto, int cmd, void *arg) {
     }
 
     // write the size of the ramdisk into arg
-    struct ramdisk * rd = sto;
+    struct ramdisk * rd = (struct ramdisk *)sto;
     *((size_t*)arg) = rd->size;
 
     return 0;
