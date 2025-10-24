@@ -144,10 +144,14 @@ int elf_load(struct uio* uio, void (**eptr)(void)) {
     // CHECK ELF HEADER
     // load elf header into struct for easier access
     struct elf64_ehdr elf_header;
-    long readcheck = uio_read(uio, &elf_header, sizeof(struct elf64_ehdr));
+    long phoff = 0;
+    // set start to 0
+    long readcheck = uio_cntl(uio, FCNTL_SETPOS, &phoff);
+    if(readcheck < 0) return -EINVAL;
+    readcheck = uio_read(uio, &elf_header, sizeof(struct elf64_ehdr));
     // header is not long enough, invalid file
     if(readcheck != sizeof(struct elf64_ehdr)) return -EINVAL;
-    if(readcheck != elf_header.e_ehsize) return -EINVAL;
+    //if(readcheck != elf_header.e_ehsize) return -EINVAL;
 
     // check e_ident
     // check MAG
@@ -179,7 +183,7 @@ int elf_load(struct uio* uio, void (**eptr)(void)) {
     // e_shoff: section header table offset
 
     // e_flags don't need to be checked
-    // e_ehsize: elf header size, is checked at the very beginning
+    // e_ehsize: elf header size
 
     // e_phentsize: program header size in byte
     // e_phnum: # of program header
@@ -192,7 +196,6 @@ int elf_load(struct uio* uio, void (**eptr)(void)) {
     // CHECK PROGRAM HEADER
     // load program header into struct for easier access
     struct elf64_phdr program_header;
-    long phoff = 0;
     for(int ph_num = 0; ph_num < elf_header.e_phnum; ph_num++){
         // setup the start point to the offset
         phoff = elf_header.e_phoff + ph_num*elf_header.e_phentsize;
