@@ -34,6 +34,31 @@
 /// @brief File struct for a file in the Keegan Teal Filesystem
 struct ktfs_file {
     // Fill to fulfill spec
+    struct uio base;
+    uint32_t size;//file size
+    struct ktfs_dir_entry dentry;//directory entry
+    uint32_t pos;//current position in file
+};
+
+//file system struct
+struct ktfs_fs {
+    struct filesystem base;
+    struct cache* cache;
+    struct ktfs_file * files;
+    uint32_t file_count:
+};
+
+
+//UIO interface
+struct uio_intf ktfs_file_intf = {
+    .close = &ktfs_close,
+    .cntl = &ktfs_cntl,
+    .read = &ktfs_fetch,
+    .write = &ktfs_store
+};
+struct uio_intf ktfs_listing_intf = {
+    .close = &ktfs_listing_close,
+    .read = &ktfs_listing_read
 };
 
 // INTERNAL FUNCTION DECLARATIONS
@@ -58,7 +83,28 @@ long ktfs_listing_read(struct uio* uio, void* buf, unsigned long bufsz);
  */
 int mount_ktfs(const char* name, struct cache* cache) {
     // FIXME
-    return -ENOTSUP;
+    if(cache == NULL || name == NULL){
+        return -EINVAL;
+    }
+    struct ktfs_fs * fs = kcalloc(0,sizeof(struct ktfs_fs));
+    if(fs == NULL){
+        return -ENOMEM;
+    }
+
+    fs->base.open = &ktfs_open;
+    fs->base.create = &ktfs_create;
+    fs->base.delete = &ktfs_delete;
+    fs->base.flush = &ktfs_flush;
+    fs->cache = cache;
+    fs->files = NULL;
+    fs->file_count = 0;
+
+    int err = attach_filesystem(name, fs->base);
+    if(err != 0){
+        kfree(fs);
+        return err;
+    }
+    return 0;
 }
 
 /**
