@@ -78,6 +78,8 @@ void ramdisk_attach() {
     rd->buf = _kimg_blob_start;
     rd->size = _kimg_blob_end - _kimg_blob_start;
 
+    // initialize the storage
+    storage_init(&rd->storage, &ramdisk_intf, rd->size);
     // register the device
     register_device(RAMDISK_NAME, DEV_STORAGE, rd);
 }
@@ -95,9 +97,6 @@ static int ramdisk_open(struct storage *sto) {
     if(sto == NULL){
         return -EINVAL;
     }
-    struct ramdisk * rd = sto;      //make sure storage is at the beginning of ramdisk struct
-    // initialize the storage
-    storage_init(&rd->storage, &ramdisk_intf, rd->size);
     return 0;
 }
 
@@ -143,10 +142,15 @@ static long ramdisk_fetch(struct storage *sto, unsigned long long pos, void *buf
     */
     char * curr = rd->buf + pos;
     char * end = rd->buf + rd->size;
+    //kprintf("buf: %x\n", rd->buf);
+    //kprintf("size: %d\n", rd->size);
+    //kprintf("curr: %x\n", curr);
+    //kprintf("end: %x\n", end);
     int count = 0;
 
-    while(curr != end){
+    while(curr != end && count < bytecnt){
         ((char*)buf)[count] = *curr;
+        curr ++;
         count ++;
     }
     
