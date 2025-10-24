@@ -51,7 +51,14 @@
 #define EV_CURRENT 1
 
 // ELF header e_type values
-
+/*
+    e_type classification:
+    ET_NONE: An unknown type.
+    ET_REL: A relocatable file.
+    ET_EXEC: An executable file.
+    ET_DYN: A shared object.
+    ET_CORE: A core file.
+*/
 enum elf_et { ET_NONE = 0, ET_REL, ET_EXEC, ET_DYN, ET_CORE };
 
 /*! @struct elf64_ehdr
@@ -84,6 +91,10 @@ enum elf_pt { PT_NULL = 0, PT_LOAD, PT_DYNAMIC, PT_INTERP, PT_NOTE, PT_SHLIB, PT
 #define PF_X 0x1
 #define PF_W 0x2
 #define PF_R 0x4
+
+// Program Load Area
+#define LOAD_START 0x80100000
+#define LOAD_END 0x81000000
 
 /*! @struct elf64_phdr
     @brief Program header struct
@@ -126,5 +137,103 @@ struct elf64_phdr {
  */
 int elf_load(struct uio* uio, void (**eptr)(void)) {
     // FIXME
-    return -ENOTSUP;
+    trace("%s()", __func__);
+    // NULL checking for pointers
+    if(uio == NULL || eptr == NULL) return -EINVAL;
+
+    // CHECK ELF HEADER
+    // load elf header into struct for easier access
+    struct elf64_ehdr elf_header;
+    long readcheck = uio_read(uio, &elf_header, sizeof(struct elf64_ehdr));
+    // header is not long enough, invalid file
+    if(readcheck != sizeof(struct elf64_ehdr)) return -EINVAL;
+    if(readcheck != elf_header.e_ehsize) return -EINVAL;
+
+    // check e_ident
+    // check MAG
+    if(elf_header.e_ident[0] != 0x7f) return -EINVAL;
+    if(elf_header.e_ident[1] != 'E') return -EINVAL;
+    if(elf_header.e_ident[2] != 'L') return -EINVAL;
+    if(elf_header.e_ident[3] != 'F') return -EINVAL;
+
+    // check class
+    if(elf_header.e_ident[EI_CLASS] != ELFCLASS64) return -EINVAL;
+    // check data
+    if(elf_header.e_ident[EI_DATA] != ELFDATA2LSB) return -EINVAL;
+    // check version
+    if(elf_header.e_ident[EI_VERSION] != EV_CURRENT) return -EINVAL;
+
+    // check if e_type is in range
+    if(elf_header.e_type != ET_EXEC) return -EINVAL;
+
+    // check e_machine
+    if(elf_header.e_machine != EM_RISCV) return -EINVAL;
+
+    // check e_version
+    if(elf_header.e_version == 0) return -EINVAL;
+
+    // e_entry will loaded
+    *eptr = (void (*)(void))elf_header.e_entry;
+
+    // e_phoff: programer header table offset
+    // e_shoff: section header table offset
+
+    // e_flags don't need to be checked
+    // e_ehsize: elf header size, is checked at the very beginning
+
+    // e_phentsize: program header size in byte
+    // e_phnum: # of program header
+
+    // e_shentsize: section header size in byte
+    // e_shnum: # of section header
+
+    // e_shstrndx: section header table index of the entry associated with the section name string table
+
+    // CHECK PROGRAM HEADER
+    // load program header into struct for easier access
+    struct elf64_phdr program_header;
+    long phoff = 0;
+    for(int ph_num = 0; ph_num < elf_header.e_phnum; ph_num++){
+        // setup the start point to the offset
+        phoff = elf_header.e_phoff + ph_num*elf_header.e_phentsize;
+        readcheck = uio_cntl(uio, FCNTL_SETPOS, &phoff);
+        if(readcheck < 0) return -EINVAL;
+        // read program header out
+        readcheck = uio_read(uio, &program_header, sizeof(struct elf64_phdr));
+        // length not matched
+        if(readcheck != sizeof(struct elf64_phdr)) return -EINVAL;
+
+        // check the type of the program, only load program with type PT_LOAD
+        // if it's not load type, we skip it
+        if(program_header.p_type != PT_LOAD) continue;
+        // check if the file is empty
+        if(program_header.p_filesz == 0) continue;
+        // check if the file size is <= memory size
+        if(program_header.p_filesz > program_header.p_memsz) continue;
+
+        // check if virtual address is in range
+        if(program_header.p_vaddr < LOAD_START) continue;
+        if(program_header.p_vaddr + program_header.p_memsz > LOAD_END) continue;
+
+        // we won't bother about flags now
+
+        // check p_align
+        if(program_header.p_align != 0 && program_header.p_align != 1){
+            if(program_header.p_vaddr % program_header.p_align != program_header.p_offset % program_header.p_align)
+                continue;
+        }
+
+        // all check passed, begin to load the program
+        // set up offset
+        phoff = program_header.p_offset;
+        readcheck = uio_cntl(uio, FCNTL_SETPOS, &phoff);
+        if(readcheck < 0) return -EINVAL;
+        // load the program
+        readcheck = uio_read(uio, (void *)program_header.p_vaddr, program_header.p_filesz);
+        if(readcheck != program_header.p_filesz) return -EINVAL;
+        // zero initialize the rest area
+        memset((void *)(program_header.p_vaddr + program_header.p_filesz), 0, program_header.p_memsz - program_header.p_filesz);
+    }
+    
+    return 0;
 }
