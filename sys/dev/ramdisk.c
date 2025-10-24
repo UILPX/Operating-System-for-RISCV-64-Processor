@@ -71,6 +71,15 @@ void ramdisk_attach() {
     extern char _kimg_blob_start[], _kimg_blob_end[];
 
     // FIXME
+    // allocate the ramdisk
+    struct ramdisk* rd = kcalloc(1, sizeof(struct ramdisk));
+
+    // buffer is just the blob, size is 1 defined in storage interface
+    rd->buf = _kimg_blob_start;
+    rd->size = _kimg_blob_end - _kimg_blob_start;
+
+    // register the device
+    register_device(RAMDISK_NAME, DEV_STORAGE, rd);
 }
 
 // INTERNAL FUNCTION DEFINITIONS
@@ -83,7 +92,13 @@ void ramdisk_attach() {
  */
 static int ramdisk_open(struct storage *sto) {
     // FIXME
-    return -ENOTSUP;
+    if(sto == NULL){
+        return -EINVAL;
+    }
+    struct ramdisk * rd = sto;      //make sure storage is at the beginning of ramdisk struct
+    // initialize the storage
+    storage_init(&rd->storage, &ramdisk_intf, rd->size);
+    return 0;
 }
 
 /**
@@ -107,7 +122,35 @@ static void ramdisk_close(struct storage *sto) {
 static long ramdisk_fetch(struct storage *sto, unsigned long long pos, void *buf,
                           unsigned long bytecnt) {
     // FIXME
-    return -ENOTSUP;
+    // check if sto is NULL
+    if(sto == NULL){
+        return -EINVAL;
+    }
+    struct ramdisk * rd = sto;
+    // check if pos is out of index
+    if(pos > rd->size){
+        return -EINVAL;
+    }
+    // check if reading 0 bytes
+    if(bytecnt == 0){
+        return 0;
+    }
+    /*
+        README:
+        This function will read as much data as possible. i.e. if bytecnt + pos is out of
+        boundary, it will read until the end and stop. It's the caller's responsibility
+        to make sure they get what they want
+    */
+    char * curr = rd->buf + pos;
+    char * end = rd->buf + rd->size;
+    int count = 0;
+
+    while(curr != end){
+        ((char*)buf)[count] = *curr;
+        count ++;
+    }
+    
+    return count;
 }
 
 /**
@@ -123,5 +166,22 @@ static long ramdisk_fetch(struct storage *sto, unsigned long long pos, void *buf
  */
 static int ramdisk_cntl(struct storage *sto, int cmd, void *arg) {
     // FIXME
-    return -ENOTSUP;
+    // check if sto is NULL
+    if(sto == NULL){
+        return -EINVAL;
+    }
+    // check if arg is NULL
+    if(arg == NULL){
+        return -EINVAL;
+    }
+    // check if the cmd is not supported
+    if(cmd != 0){
+        return -ENOTSUP;
+    }
+
+    // write the size of the ramdisk into arg
+    struct ramdisk * rd = sto;
+    *((size_t*)arg) = rd->size;
+
+    return 0;
 }
