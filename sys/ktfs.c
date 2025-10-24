@@ -45,7 +45,7 @@ struct ktfs_fs {
     struct filesystem base;
     struct cache* cache;
     struct ktfs_file * files;
-    uint32_t file_count:
+    uint32_t file_count;
 };
 
 
@@ -86,22 +86,22 @@ int mount_ktfs(const char* name, struct cache* cache) {
     if(cache == NULL || name == NULL){
         return -EINVAL;
     }
-    struct ktfs_fs * fs = kcalloc(0,sizeof(struct ktfs_fs));
-    if(fs == NULL){
+    struct ktfs_fs * kfs = kcalloc(0,sizeof(struct ktfs_fs));
+    if(kfs == NULL){
         return -ENOMEM;
     }
 
-    fs->base.open = &ktfs_open;
-    fs->base.create = &ktfs_create;
-    fs->base.delete = &ktfs_delete;
-    fs->base.flush = &ktfs_flush;
-    fs->cache = cache;
-    fs->files = NULL;
-    fs->file_count = 0;
+    kfs->base.open = &ktfs_open;
+    kfs->base.create = &ktfs_create;
+    kfs->base.delete = &ktfs_delete;
+    kfs->base.flush = &ktfs_flush;
+    kfs->cache = cache;
+    kfs->files = NULL;
+    kfs->file_count = 0;
 
-    int err = attach_filesystem(name, fs->base);
+    int err = attach_filesystem(name, &kfs->base);
     if(err != 0){
-        kfree(fs);
+        kfree(kfs);
         return err;
     }
     return 0;
