@@ -8,6 +8,7 @@
 #define _CACHE_H_
 
 #define CACHE_BLKSZ 512UL  // size of cache block
+#define CACHE_NBLKS 64   // number of cache blocks
 
 struct storage;  // external
 struct cache;    // opaque decl.

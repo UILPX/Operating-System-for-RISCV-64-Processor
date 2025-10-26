@@ -9,8 +9,11 @@
 #include "uioimpl.h"
 
 #define KTFS_BLKSZ 512      // 512 bytes per block
-#define KTFS_INOSZ 32       // 32 inodes in one block
-#define KTFS_DENSZ 16       // 16 dentry in one block
+#define KTFS_INOSZ 32       // 16 inodes in one block
+#define KTFS_INUM 16//number of inodes per block
+#define KTFS_DNUM 32//number of dentries per block
+#define KTFS_DENSZ 16       // 32 dentry in one block
+#define KTFS_INDIRECT 128//number of index in indirect block
 #define KTFS_MAX_FILENAME_LEN KTFS_DENSZ - sizeof(uint16_t) - sizeof(uint8_t)
 #define KTFS_NUM_DIRECT_DATA_BLOCKS 4
 #define KTFS_NUM_INDIRECT_BLOCKS 1
@@ -120,4 +123,16 @@ struct ktfs_bitmap {
 /// @brief Struct representing raw data block
 struct ktfs_data_block {
     uint8_t data[KTFS_BLKSZ];
+} __attribute__((packed));
+
+//struct new
+
+//inode block
+struct ktfs_inode_block {
+    struct ktfs_inode inodes[KTFS_BLKSZ/KTFS_INOSZ];
+} __attribute__((packed));
+
+//dentry block
+struct ktfs_dentry_block {
+    struct ktfs_dir_entry dentries[KTFS_BLKSZ/KTFS_DENSZ];
 } __attribute__((packed));

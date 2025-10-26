@@ -4,6 +4,7 @@
 
 */
 
+#include <stdint.h>
 #ifdef CACHE_TRACE
 #define TRACE
 #endif
@@ -27,6 +28,7 @@
 
 // INTERNAL TYPE DEFINITIONS
 //
+
 #define CACHESIZE 64    // cache can contain 64 blocks
 
 struct cache_block{
