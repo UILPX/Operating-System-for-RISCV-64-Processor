@@ -299,6 +299,7 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
     // fetch = read
     struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
     struct virtio_blk_req req;
+    if (!sto || !buf) return -EINVAL;
     if (!vbd->opened) {
         return -EINVAL;
     }
@@ -367,16 +368,55 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
     }
     if (bufsz == 0) return 0;
 
-    // set up the request
-    req.type = VIRTIO_BLK_T_IN;
-    req.reserved = 0;
-    req.sector = pos / vbd->blksz;
+    int bytes_done = 0;
 
-    
+    while (bytes_done < bytecnt){
+        int chunk_size;
+        if ((bytecnt - bytes_done) < vbd->blksz){
+            chunk_size = bytecnt - bytes_done;
+        } else chunk_size = vbd->blksz;
 
-    // allocate descriptors
-    
+        // set up the request
+        req.type = VIRTIO_BLK_T_OUT;
+        req.reserved = 0;
+        req.sector = (pos + bytes_done) / vbd->blksz;
+        req.status = 0;
 
+        // fill descriptors: header, data, status
+        // header
+        vbd->vq.desc[0].addr = (uintptr_t)&req;
+        vbd->vq.desc[0].len = 16; // header = sizeof(type+reserved+sector)
+        vbd->vq.desc[0].flags = VIRTQ_DESC_F_NEXT;
+        vbd->vq.desc[0].next = 1;
+
+        //data
+        vbd->vq.desc[1].addr = (uintptr_t)((char*)buf + bytes_done); // no need for memcpy since we copy straight here
+        vbd->vq.desc[1].len = chunk_size; 
+        vbd->vq.desc[1].flags = VIRTQ_DESC_F_NEXT;
+        vbd->vq.desc[1].next = 2;
+
+        //status
+        vbd->vq.desc[0].addr = (uint64_t)&req.status;
+        vbd->vq.desc[0].len = 1; 
+        vbd->vq.desc[0].flags = VIRTQ_DESC_F_WRITE;
+        vbd->vq.desc[0].next = 0;
+
+        //send to device
+        vbd->vq.avail->ring[vbd->vq.avail->idx % vbd->regs->queue_num_max] = 0;
+        __sync_synchronize();
+        vbd->vq.avail->idx++;
+        __sync_synchronize();
+        virtio_notify_avail(vbd->regs, 0);
+
+        int pie = disable_interrupts();
+        while (vbd->last_used == vbd->vq.used->idx){
+            condition_wait(&vbd->data_ready);
+        }
+        restore_interrupts(pie);
+        vbd->last_used++;
+
+        bytes_done += chunk_size;
+    }
 }
 
 static int vioblk_storage_cntl(struct storage* sto, int op, void* arg) {
