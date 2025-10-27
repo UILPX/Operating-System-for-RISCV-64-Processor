@@ -89,6 +89,7 @@ struct vioblk_storage {
 
 // request can be read, write, disard, write zeroes, flush, get  device  ID string command, secure erase
 // or get device lifetime
+// EDIT FOR PADDING(?)
 struct virtio_blk_req {
     uint32_t type;
     uint32_t reserved;
@@ -169,6 +170,18 @@ static int vioblk_storage_cntl(struct storage* sto, int op, void* arg);
  */
 static void vioblk_isr(int irqno, void* aux);
 
+// INTERNAL GLOBAL VARIABLES
+//
+
+static const struct storage_intf vioblk_storage_intf = {
+    .blksz = 512, // default
+    .open = &vioblk_storage_open,
+    .close = &vioblk_storage_close,
+    .fetch = &vioblk_storage_fetch,
+    .store = &vioblk_storage_store,
+    .cntl = &vioblk_storage_cntl
+};
+
 // EXPORTED FUNCTION DEFINITIONS
 //
 
@@ -183,6 +196,7 @@ static void vioblk_isr(int irqno, void* aux);
 void vioblk_attach(volatile struct virtio_mmio_regs* regs, int irqno) {
     virtio_featset_t enabled_features, wanted_features, needed_features;
     struct vioblk_storage* vbd;
+    struct virtio_blk_req req;
     unsigned int blksz;
     int result;
 
@@ -226,36 +240,156 @@ void vioblk_attach(volatile struct virtio_mmio_regs* regs, int irqno) {
     assert(((blksz - 1) & blksz) == 0);
 
     // FIXME
+    regs->status |= VIRTIO_STAT_FEATURES_OK;
+
+    vbd = kcalloc(1, sizeof(struct vioblk_storage));
+    vbd->regs = regs;
+    vbd->irqno = irqno;
+    vbd->opened = 0;
+    vbd->vq.desc = kcalloc(regs->queue_num_max, sizeof(struct virtq_desc));
+    vbd->vq.avail = kcalloc(1, VIRTQ_AVAIL_SIZE(regs->queue_num_max));
+    vbd->vq.used = kcalloc(1, VIRTQ_AVAIL_SIZE(regs->queue_num_max));
+    vbd->last_used = 0;
+
+    condition_init(&vbd->data_ready, "vioblk.used");
+
+    virtio_attach_virtq (regs, 0, 1, (uintptr_t)vbd->vq.desc, 
+        (uintptr_t)vbd->vq.used, (uintptr_t)vbd->vq.avail); // attach avail & used
+
+    regs->status |= VIRTIO_STAT_DRIVER_OK; //set the driver to OK
+    // fence o,oi
+    __sync_synchronize();
+
+    storage_init(&vbd->base, &vioblk_storage_intf, vbd->capacity);
+    register_device(VIOBLK_NAME, DEV_STORAGE, vbd);
+
 }
 
 static int vioblk_storage_open(struct storage* sto) {
     // FIXME
-    return -ENOTSUP;
+    struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
+
+    if(vbd->opened)
+        return -EBUSY;
+
+    virtio_enable_virtq(vbd->regs, 0);
+    enable_intr_source (
+        vbd->irqno,
+        VIOBLK_INTR_PRIO,
+        vioblk_isr,
+        vbd
+    );
+    
+    vbd->opened = 1;
+    return 0;
 }
 
 static void vioblk_storage_close(struct storage* sto) {
     // FIXME
-    return;
+    struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
+
+    virtio_reset_virtq(vbd->regs, 0);
+    disable_intr_source(vbd->irqno);
+    vbd->opened = 0;
 }
 
 static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, void* buf,
                                  unsigned long bytecnt) {
     // FIXME
-    return -ENOTSUP;
+    // fetch = read
+    struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
+    struct virtio_blk_req req;
+    if (!vbd->opened) {
+        return -EINVAL;
+    }
+    if (bytecnt == 0) return 0;
+
+    int bytes_done = 0;
+
+    while (bytes_done < bytecnt){
+        int chunk_size;
+        if ((bytecnt - bytes_done) < vbd->blksz){
+            chunk_size = bytecnt - bytes_done;
+        } else chunk_size = vbd->blksz;
+
+        // set up the request
+        req.type = VIRTIO_BLK_T_IN;
+        req.reserved = 0;
+        req.sector = (pos + bytes_done) / vbd->blksz;
+        req.status = 0;
+
+        // fill descriptors: header, data, status
+        // header
+        vbd->vq.desc[0].addr = (uintptr_t)&req;
+        vbd->vq.desc[0].len = 16; // header = sizeof(type+reserved+sector)
+        vbd->vq.desc[0].flags = VIRTQ_DESC_F_NEXT;
+        vbd->vq.desc[0].next = 1;
+
+        //data
+        vbd->vq.desc[1].addr = (uintptr_t)((char*)buf + bytes_done); // no need for memcpy since we copy straight here
+        vbd->vq.desc[1].len = chunk_size; 
+        vbd->vq.desc[1].flags = VIRTQ_DESC_F_WRITE | VIRTQ_DESC_F_NEXT;
+        vbd->vq.desc[1].next = 2;
+
+        //status
+        vbd->vq.desc[0].addr = (uint64_t)&req.status;
+        vbd->vq.desc[0].len = 1; 
+        vbd->vq.desc[0].flags = VIRTQ_DESC_F_WRITE;
+        vbd->vq.desc[0].next = 0;
+
+        //send to device
+        vbd->vq.avail->ring[vbd->vq.avail->idx % vbd->regs->queue_num_max] = 0;
+        __sync_synchronize();
+        vbd->vq.avail->idx++;
+        __sync_synchronize();
+        virtio_notify_avail(vbd->regs, 0);
+
+        int pie = disable_interrupts();
+        while (vbd->last_used == vbd->vq.used->idx){
+            condition_wait(&vbd->data_ready);
+        }
+        restore_interrupts(pie);
+        vbd->last_used++;
+
+        bytes_done += chunk_size;
+    }
+
+    return bytes_done;
 }
 
 static long vioblk_storage_store(struct storage* sto, unsigned long long pos, const void* buf,
                                  unsigned long bytecnt) {
     // FIXME
-    return -ENOTSUP;
+    struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
+    struct virtio_blk_req req;
+    if (!vbd->opened) {
+        return -EINVAL;
+    }
+    if (bufsz == 0) return 0;
+
+    // set up the request
+    req.type = VIRTIO_BLK_T_IN;
+    req.reserved = 0;
+    req.sector = pos / vbd->blksz;
+
+    
+
+    // allocate descriptors
+    
+
 }
 
 static int vioblk_storage_cntl(struct storage* sto, int op, void* arg) {
     // FIXME
+    struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
+
     return -ENOTSUP;
 }
 
 static void vioblk_isr(int irqno, void* aux) {
     // FIXME
+    struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
+
+
     return;
 }
