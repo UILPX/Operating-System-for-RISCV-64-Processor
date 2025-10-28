@@ -147,10 +147,10 @@ int elf_load(struct uio* uio, void (**eptr)(void)) {
     long phoff = 0;
     // set start to 0
     long readcheck = uio_cntl(uio, FCNTL_SETPOS, &phoff);
-    if(readcheck < 0) return -EINVAL;
+    if(readcheck < 0) return -EIO;
     readcheck = uio_read(uio, &elf_header, sizeof(struct elf64_ehdr));
     // header is not long enough, invalid file
-    if(readcheck != sizeof(struct elf64_ehdr)) return -EINVAL;
+    if(readcheck != sizeof(struct elf64_ehdr)) return -EIO;
     //if(readcheck != elf_header.e_ehsize) return -EINVAL;
 
     // check e_ident
@@ -200,11 +200,11 @@ int elf_load(struct uio* uio, void (**eptr)(void)) {
         // setup the start point to the offset
         phoff = elf_header.e_phoff + ph_num*elf_header.e_phentsize;
         readcheck = uio_cntl(uio, FCNTL_SETPOS, &phoff);
-        if(readcheck < 0) return -EINVAL;
+        if(readcheck < 0) return -EIO;
         // read program header out
         readcheck = uio_read(uio, &program_header, sizeof(struct elf64_phdr));
         // length not matched
-        if(readcheck != sizeof(struct elf64_phdr)) return -EINVAL;
+        if(readcheck != sizeof(struct elf64_phdr)) return -EIO;
 
         // check the type of the program, only load program with type PT_LOAD
         // if it's not load type, we skip it
@@ -230,10 +230,10 @@ int elf_load(struct uio* uio, void (**eptr)(void)) {
         // set up offset
         phoff = program_header.p_offset;
         readcheck = uio_cntl(uio, FCNTL_SETPOS, &phoff);
-        if(readcheck < 0) return -EINVAL;
+        if(readcheck < 0) return -EIO;
         // load the program
         readcheck = uio_read(uio, (void *)program_header.p_vaddr, program_header.p_filesz);
-        if(readcheck != program_header.p_filesz) return -EINVAL;
+        if(readcheck != program_header.p_filesz) return -EIO;
         // zero initialize the rest area
         memset((void *)(program_header.p_vaddr + program_header.p_filesz), 0, program_header.p_memsz - program_header.p_filesz);
     }
