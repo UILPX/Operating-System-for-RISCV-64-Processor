@@ -27,6 +27,21 @@
 
 // INTERNAL TYPE DEFINITIONS
 //
+#define CACHESIZE 64    // cache can contain 64 blocks
+
+struct cache_block{
+    uint8_t data[CACHE_BLKSZ];      // must be at the first
+    uint8_t dirty;
+    unsigned long long back_pos;
+    int hit_count;
+    int used;                       // 0 for unused, 1 for used
+};
+
+struct cache{
+    struct cache_block* block_table[CACHESIZE];
+    struct storage* back_device;
+    int used_count;                 // count how many blocks are in use
+};
 
 /**
  * @brief Creates/initializes a cache with the passed backing storage device (disk) and makes it
@@ -37,7 +52,26 @@
  */
 int create_cache(struct storage* disk, struct cache** cptr) {
     // FIXME
-    return -ENOTSUP;
+    // null pointer check
+    if(disk == NULL) return -EINVAL;
+    if(cptr == NULL) return -EINVAL;
+
+    *cptr = kcalloc(1, sizeof(struct cache));
+
+    // set up the back devide pointer
+    (*cptr)->back_device = disk;
+
+    // reset all the assets of every block
+    for(int i = 0; i < CACHESIZE; i++){
+        (*cptr)->block_table[i] = kcalloc(1, sizeof(struct cache_block));
+        (*cptr)->block_table[i]->back_pos = 0;
+        (*cptr)->block_table[i]->hit_count = 0;
+        (*cptr)->block_table[i]->used = 0;
+        (*cptr)->block_table[i]->dirty = 0;
+    }
+    // set used count to 0
+    (*cptr)->used_count = 0;
+    return 0;
 }
 
 /**
@@ -52,7 +86,63 @@ int create_cache(struct storage* disk, struct cache** cptr) {
  */
 int cache_get_block(struct cache* cache, unsigned long long pos, void** pptr) {
     // FIXME
-    return -ENOTSUP;
+    // null pointer check
+    if(cache == NULL) return -EINVAL;
+    if(pptr == NULL) return -EINVAL;
+    // alignment check
+    if(pos % CACHE_BLKSZ != 0) return -EINVAL;
+
+    // find for hit
+    if(cache->used_count != 0){
+        for(int i = 0; i < CACHESIZE; i++){
+            if((cache->block_table[i]->used == 1) && (cache->block_table[i]->back_pos == pos)){
+                // cache hit
+                cache->block_table[i]->hit_count += 1;
+                *((uint8_t**)pptr) = (uint8_t*)cache->block_table[i];
+                return 0;
+            }
+        }
+    }
+
+    // cache miss
+    struct cache_block * blkptr = NULL;
+    // check if the cache has free space
+    if(cache->used_count == CACHESIZE){
+        // find the least hit block
+        int min_hit = cache->block_table[0]->hit_count;
+        blkptr = cache->block_table[0];
+        for(int i = 1; i < CACHESIZE; i++){
+            if(cache->block_table[i]->hit_count < min_hit){
+                min_hit = cache->block_table[i]->hit_count;
+                blkptr = cache->block_table[i];
+            }
+        }
+        // release the cache
+        // the cache will assume this block is dirty anyway as there is no way for cache to know
+        // if a block is dirty or not unless someone else tells it.
+        cache_release_block(cache, (void *)blkptr->data, blkptr->dirty);
+    }
+    else{
+        // find a free block
+        for(int i = 0; i < CACHESIZE; i++){
+            if(cache->block_table[i]->used == 0){
+                blkptr = (struct cache_block *)cache->block_table[i]->data;
+                break;
+            }
+        }
+    }
+
+    // Read from disk to cache
+    long check = cache->back_device->intf->fetch(cache->back_device, pos, (void *)blkptr->data, CACHE_BLKSZ);
+    if(check != CACHE_BLKSZ) return -EIO;
+    blkptr->back_pos = pos;
+    blkptr->hit_count = 0;
+    blkptr->used = 1;
+    blkptr->dirty = 0;
+    cache->used_count += 1;
+
+    *((uint8_t**)pptr) = (uint8_t*)blkptr;
+    return 0;
 }
 
 /**
@@ -66,6 +156,26 @@ int cache_get_block(struct cache* cache, unsigned long long pos, void** pptr) {
  */
 void cache_release_block(struct cache* cache, void* pblk, int dirty) {
     // FIXME
+    // null pointer check
+    if(cache == NULL) return;
+    if(pblk == NULL) return;
+
+    struct cache_block* blkptr = (struct cache_block*)pblk;
+    if(blkptr->used == 0) return;       // trying to release a block that is not used
+    blkptr->hit_count = 0;
+    blkptr->used = 0;
+    blkptr->dirty = 0;
+    cache->used_count -= 1;
+
+    if(dirty == 0){
+        blkptr->back_pos = 0;
+        return;
+    }
+
+    long check = cache->back_device->intf->store(cache->back_device, blkptr->back_pos, blkptr->data, CACHE_BLKSZ);
+    if(check != CACHE_BLKSZ) return;
+    blkptr->back_pos = 0;
+
     return;
 }
 
@@ -76,5 +186,17 @@ void cache_release_block(struct cache* cache, void* pblk, int dirty) {
  */
 int cache_flush(struct cache* cache) {
     // FIXME
-    return -ENOTSUP;
+    if(cache == NULL) return -EINVAL;
+
+    if(cache->used_count == 0){
+        return 0;
+    }
+
+    for(int i = 0; i < CACHESIZE; i++){
+        if(cache->block_table[i]->used != 0){
+            cache_release_block(cache, (void *)cache->block_table[i], cache->block_table[i]->dirty);
+        }
+    }
+
+    return 0;
 }
