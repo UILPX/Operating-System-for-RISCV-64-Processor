@@ -17,5 +17,6 @@ extern int create_cache(struct storage* sto, struct cache** cptr);
 extern int cache_get_block(struct cache* cache, unsigned long long pos, void** pptr);
 extern void cache_release_block(struct cache* cache, void* pblk, int dirty);
 extern int cache_flush(struct cache* cache);
+int cache_restore_block(struct cache* cache, void* pblk);
 
 #endif  // _CACHE_H_

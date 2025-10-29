@@ -36,7 +36,7 @@ struct cache_block{
     uint8_t dirty;
     unsigned long long back_pos;
     int hit_count;
-    int used;                       // 0 for unused, 1 for used
+    int used;                       // 0 for empty, 1 for filled, 2 for using
 };
 
 struct cache{
@@ -97,11 +97,18 @@ int cache_get_block(struct cache* cache, unsigned long long pos, void** pptr) {
     // find for hit
     if(cache->used_count != 0){
         for(int i = 0; i < CACHESIZE; i++){
-            if((cache->block_table[i]->used == 1) && (cache->block_table[i]->back_pos == pos)){
+            if((cache->block_table[i]->used != 0) && (cache->block_table[i]->back_pos == pos)){
                 // cache hit
-                cache->block_table[i]->hit_count += 1;
-                *((uint8_t**)pptr) = (uint8_t*)cache->block_table[i];
-                return 0;
+                // chech if someone is using it or not
+                if(cache->block_table[i]->used == 1){
+                    cache->block_table[i]->hit_count += 1;
+                    cache->block_table[i]->used = 2;
+                    *((uint8_t**)pptr) = (uint8_t*)cache->block_table[i];
+                    return 0;
+                }
+                else{
+                    return -EBUSY;
+                }
             }
         }
     }
@@ -122,7 +129,8 @@ int cache_get_block(struct cache* cache, unsigned long long pos, void** pptr) {
         // release the cache
         // the cache will assume this block is dirty anyway as there is no way for cache to know
         // if a block is dirty or not unless someone else tells it.
-        cache_release_block(cache, (void *)blkptr->data, blkptr->dirty);
+        int check = cache_restore_block(cache, (void *)blkptr->data);
+        if(check != 0) return -EINVAL;
     }
     else{
         // find a free block
@@ -139,7 +147,7 @@ int cache_get_block(struct cache* cache, unsigned long long pos, void** pptr) {
     if(check != CACHE_BLKSZ) return -EIO;
     blkptr->back_pos = pos;
     blkptr->hit_count = 0;
-    blkptr->used = 1;
+    blkptr->used = 2;
     blkptr->dirty = 0;
     cache->used_count += 1;
 
@@ -163,22 +171,9 @@ void cache_release_block(struct cache* cache, void* pblk, int dirty) {
     if(pblk == NULL) return;
 
     struct cache_block* blkptr = (struct cache_block*)pblk;
-    if(blkptr->used == 0) return;       // trying to release a block that is not used
-    blkptr->hit_count = 0;
-    blkptr->used = 0;
-    blkptr->dirty = 0;
-    cache->used_count -= 1;
-
-    if(dirty == 0){
-        blkptr->back_pos = 0;
-        return;
-    }
-
-    long check = cache->back_device->intf->store(cache->back_device, blkptr->back_pos, blkptr->data, CACHE_BLKSZ);
-    if(check != CACHE_BLKSZ) return;
-    blkptr->back_pos = 0;
-
-    return;
+    if(blkptr->used != 2) return;       // can only release block that is in using
+    blkptr->used = 1;
+    blkptr->dirty = dirty;
 }
 
 /**
@@ -196,9 +191,39 @@ int cache_flush(struct cache* cache) {
 
     for(int i = 0; i < CACHESIZE; i++){
         if(cache->block_table[i]->used != 0){
-            cache_release_block(cache, (void *)cache->block_table[i], cache->block_table[i]->dirty);
+            int check = cache_restore_block(cache, (void *)cache->block_table[i]);
+            if(check != 0) return -EINVAL;
         }
     }
+
+    return 0;
+}
+
+// Helper functions
+
+// resmove the block form cache, base on it's dirty status, decide if it needs to be write to the disk
+// return 0 for success, negative value for error
+int cache_restore_block(struct cache* cache, void* pblk) {
+    // FIXME
+    // null pointer check
+    if(cache == NULL) return -EINVAL;
+    if(pblk == NULL) return -EINVAL;
+
+    struct cache_block* blkptr = (struct cache_block*)pblk;
+    if(blkptr->used == 0) return -EINVAL;       // trying to release a block that is not used
+    blkptr->hit_count = 0;
+    blkptr->used = 0;
+    blkptr->dirty = 0;
+    cache->used_count -= 1;
+
+    if(blkptr->dirty == 0){
+        blkptr->back_pos = 0;
+        return 0;
+    }
+
+    long check = cache->back_device->intf->store(cache->back_device, blkptr->back_pos, blkptr->data, CACHE_BLKSZ);
+    blkptr->back_pos = 0;
+    if(check != CACHE_BLKSZ) return -EINVAL;
 
     return 0;
 }
