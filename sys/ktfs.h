@@ -10,8 +10,8 @@
 
 #define KTFS_BLKSZ 512      // 512 bytes per block
 #define KTFS_INOSZ 32       // 16 inodes in one block
-#define KTFS_INUM 16//number of inodes per block
-#define KTFS_DNUM 32//number of dentries per block
+#define KTFS_INUM KTFS_BLKSZ / KTFS_INOSZ//number of inodes per block
+#define KTFS_DNUM KTFS_BLKSZ / KTFS_DENSZ//number of dentries per block
 #define KTFS_DENSZ 16       // 32 dentry in one block
 #define KTFS_INDIRECT 128//number of index in indirect block
 #define KTFS_MAX_FILENAME_LEN KTFS_DENSZ - sizeof(uint16_t) - sizeof(uint8_t)
@@ -129,10 +129,14 @@ struct ktfs_data_block {
 
 //inode block
 struct ktfs_inode_block {
-    struct ktfs_inode inodes[KTFS_BLKSZ/KTFS_INOSZ];
+    struct ktfs_inode inodes[KTFS_INUM];
 } __attribute__((packed));
 
 //dentry block
 struct ktfs_dentry_block {
-    struct ktfs_dir_entry dentries[KTFS_BLKSZ/KTFS_DENSZ];
+    struct ktfs_dir_entry dentries[KTFS_DNUM];
+} __attribute__((packed));
+
+struct ktfs_indirect_data_block {
+    uint32_t data_block[KTFS_INDIRECT];
 } __attribute__((packed));
