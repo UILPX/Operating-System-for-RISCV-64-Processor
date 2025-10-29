@@ -4,9 +4,8 @@
 
 */
 
-#include <cstdint>
-#include <stdint.h>
-#include <string.h>
+
+
 #ifdef KTFS_TRACE
 #define TRACE
 #endif
@@ -30,6 +29,8 @@
 #include "thread.h"
 #include "uio.h"
 #include "uioimpl.h"
+#include <stdint.h>
+#include <string.h>
 
 // INTERNAL TYPE DEFINITIONS
 //
