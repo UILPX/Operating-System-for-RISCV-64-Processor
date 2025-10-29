@@ -31,12 +31,17 @@
 
 #define CACHESIZE 64    // cache can contain 64 blocks
 
+struct d_block{
+    uint8_t data[CACHE_BLKSZ];
+};
+
 struct cache_block{
-    uint8_t data[CACHE_BLKSZ];      // must be at the first
+    struct d_block * data;     // must be at the first
     uint8_t dirty;
+    uint8_t used;                       // 0 for empty, 1 for filled
     unsigned long long back_pos;
     int hit_count;
-    int used;                       // 0 for empty, 1 for filled, 2 for using
+    struct lock block_lock;
 };
 
 struct cache{
@@ -66,10 +71,12 @@ int create_cache(struct storage* disk, struct cache** cptr) {
     // reset all the assets of every block
     for(int i = 0; i < CACHESIZE; i++){
         (*cptr)->block_table[i] = kcalloc(1, sizeof(struct cache_block));
+        (*cptr)->block_table[i]->data = kcalloc(1, sizeof(struct d_block));
         (*cptr)->block_table[i]->back_pos = 0;
         (*cptr)->block_table[i]->hit_count = 0;
         (*cptr)->block_table[i]->used = 0;
         (*cptr)->block_table[i]->dirty = 0;
+        lock_init(&(*cptr)->block_table[i]->block_lock);
     }
     // set used count to 0
     (*cptr)->used_count = 0;
@@ -99,16 +106,13 @@ int cache_get_block(struct cache* cache, unsigned long long pos, void** pptr) {
         for(int i = 0; i < CACHESIZE; i++){
             if((cache->block_table[i]->used != 0) && (cache->block_table[i]->back_pos == pos)){
                 // cache hit
-                // chech if someone is using it or not
-                if(cache->block_table[i]->used == 1){
-                    cache->block_table[i]->hit_count += 1;
-                    cache->block_table[i]->used = 2;
-                    *((uint8_t**)pptr) = (uint8_t*)cache->block_table[i];
-                    return 0;
-                }
-                else{
-                    return -EBUSY;
-                }
+
+                // acquireing lock for this block                                                                      lock release at cache_release_block
+                lock_acquire(&cache->block_table[i]->block_lock);
+
+                cache->block_table[i]->hit_count += 1;
+                *((uint8_t**)pptr) = (uint8_t*)cache->block_table[i]->data;
+                return 0;
             }
         }
     }
@@ -127,16 +131,14 @@ int cache_get_block(struct cache* cache, unsigned long long pos, void** pptr) {
             }
         }
         // release the cache
-        // the cache will assume this block is dirty anyway as there is no way for cache to know
-        // if a block is dirty or not unless someone else tells it.
-        int check = cache_restore_block(cache, (void *)blkptr->data);
+        int check = cache_restore_block(cache, (void *)blkptr);
         if(check != 0) return -EINVAL;
     }
     else{
         // find a free block
         for(int i = 0; i < CACHESIZE; i++){
             if(cache->block_table[i]->used == 0){
-                blkptr = (struct cache_block *)cache->block_table[i]->data;
+                blkptr = (struct cache_block *)cache->block_table[i];
                 break;
             }
         }
@@ -145,13 +147,15 @@ int cache_get_block(struct cache* cache, unsigned long long pos, void** pptr) {
     // Read from disk to cache
     long check = cache->back_device->intf->fetch(cache->back_device, pos, (void *)blkptr->data, CACHE_BLKSZ);
     if(check != CACHE_BLKSZ) return -EIO;
+    // acquireing lock for this block                                                                      lock release at cache_release_block
+    lock_acquire(&blkptr->block_lock);
     blkptr->back_pos = pos;
     blkptr->hit_count = 0;
-    blkptr->used = 2;
+    blkptr->used = 1;
     blkptr->dirty = 0;
     cache->used_count += 1;
 
-    *((uint8_t**)pptr) = (uint8_t*)blkptr;
+    *((uint8_t**)pptr) = (uint8_t*)blkptr->data;
     return 0;
 }
 
@@ -170,9 +174,17 @@ void cache_release_block(struct cache* cache, void* pblk, int dirty) {
     if(cache == NULL) return;
     if(pblk == NULL) return;
 
-    struct cache_block* blkptr = (struct cache_block*)pblk;
-    if(blkptr->used != 2) return;       // can only release block that is in using
-    blkptr->used = 1;
+    struct cache_block* blkptr = NULL;
+    for(int i = 0; i < CACHESIZE; i++){
+        blkptr = cache->block_table[i];
+        if(blkptr->used == 1 && blkptr->data == pblk) break;
+    }
+    
+    // block not found
+    if(blkptr->data != pblk) return;
+
+    // release the lock
+    lock_release(&blkptr->block_lock);
     blkptr->dirty = dirty;
 }
 
@@ -215,6 +227,12 @@ int cache_restore_block(struct cache* cache, void* pblk) {
     blkptr->used = 0;
     blkptr->dirty = 0;
     cache->used_count -= 1;
+
+    //check if the lock is release, if it's not, release it and initialize it
+    if(blkptr->block_lock.cnt != 0){
+        lock_release(&blkptr->block_lock);
+        lock_init(&blkptr->block_lock);
+    }
 
     if(blkptr->dirty == 0){
         blkptr->back_pos = 0;
