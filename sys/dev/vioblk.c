@@ -246,9 +246,9 @@ void vioblk_attach(volatile struct virtio_mmio_regs* regs, int irqno) {
     vbd->regs = regs;
     vbd->irqno = irqno;
     vbd->opened = 0;
-    vbd->vq.desc = kcalloc(regs->queue_num_max, sizeof(struct virtq_desc));
-    vbd->vq.avail = kcalloc(1, VIRTQ_AVAIL_SIZE(regs->queue_num_max));
-    vbd->vq.used = kcalloc(1, VIRTQ_AVAIL_SIZE(regs->queue_num_max));
+    vbd->vq.desc = kcalloc(3, sizeof(struct virtq_desc));
+    vbd->vq.avail = kcalloc(1, VIRTQ_AVAIL_SIZE(3));
+    vbd->vq.used = kcalloc(1, VIRTQ_AVAIL_SIZE(3));
     vbd->last_used = 0;
 
     condition_init(&vbd->data_ready, "vioblk.used");
@@ -338,7 +338,7 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
         vbd->vq.desc[2].next = 0;
 
         //send to device
-        vbd->vq.avail->ring[vbd->vq.avail->idx % vbd->regs->queue_num_max] = 0;
+        vbd->vq.avail->ring[vbd->vq.avail->idx % 3] = 0;
         __sync_synchronize();
         vbd->vq.avail->idx++;
         __sync_synchronize();
@@ -399,7 +399,7 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
         vbd->vq.desc[2].next = 0;
 
         //send to device
-        vbd->vq.avail->ring[vbd->vq.avail->idx % vbd->regs->queue_num_max] = 0;
+        vbd->vq.avail->ring[vbd->vq.avail->idx % 3] = 0;
         __sync_synchronize();
         vbd->vq.avail->idx++;
         __sync_synchronize();
