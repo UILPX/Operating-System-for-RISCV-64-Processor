@@ -125,14 +125,15 @@ int cache_get_block(struct cache* cache, unsigned long long pos, void** pptr) {
         int min_hit = cache->block_table[0]->hit_count;
         blkptr = cache->block_table[0];
         for(int i = 1; i < CACHESIZE; i++){
-            if(cache->block_table[i]->hit_count < min_hit){
+            // iterate through blocks not using by other thread
+            if(cache->block_table[i]->block_lock.cnt == 0 && cache->block_table[i]->hit_count < min_hit){
                 min_hit = cache->block_table[i]->hit_count;
                 blkptr = cache->block_table[i];
             }
         }
-        // release the cache
+        // restore the cache
         int check = cache_restore_block(cache, (void *)blkptr);
-        if(check != 0) return -EINVAL;
+        if(check != 0) return check;
     }
     else{
         // find a free block
@@ -204,7 +205,7 @@ int cache_flush(struct cache* cache) {
     for(int i = 0; i < CACHESIZE; i++){
         if(cache->block_table[i]->used != 0){
             int check = cache_restore_block(cache, (void *)cache->block_table[i]);
-            if(check != 0) return -EINVAL;
+            if(check != 0) return check;
         }
     }
 
@@ -222,17 +223,17 @@ int cache_restore_block(struct cache* cache, void* pblk) {
     if(pblk == NULL) return -EINVAL;
 
     struct cache_block* blkptr = (struct cache_block*)pblk;
-    if(blkptr->used == 0) return -EINVAL;       // trying to release a block that is not used
+    if(blkptr->used == 0) return -EINVAL;       // trying to restore a block that is empty
+
+    //check if the lock is release, if it's not, release it and initialize it
+    if(blkptr->block_lock.cnt != 0){
+        return -EBUSY;      // trying to restore a block is in using
+    }
+
     blkptr->hit_count = 0;
     blkptr->used = 0;
     blkptr->dirty = 0;
     cache->used_count -= 1;
-
-    //check if the lock is release, if it's not, release it and initialize it
-    if(blkptr->block_lock.cnt != 0){
-        lock_release(&blkptr->block_lock);
-        lock_init(&blkptr->block_lock);
-    }
 
     if(blkptr->dirty == 0){
         blkptr->back_pos = 0;
