@@ -224,7 +224,7 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
     //get to the newest file
     struct ktfs_file * new = kcalloc(1,sizeof(struct ktfs_file));
     if(new == NULL) return -ENOMEM;
-    *uioptr = &new->base;
+    
     new->base.intf = &ktfs_file_intf;
     new->dentry = dentry;
     new->fs = kfs;
@@ -239,7 +239,7 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
         (unsigned long long)KTFS_BLKSZ * inode_block_pos, &block);
     if(err != 0){kfree(new); return err;}
     inode_block = (struct ktfs_inode_block *)block;
-    new->size = inode_block->inodes[new->dentry.inode % KTFS_INUM].size;
+    new->size = inode_block->inodes[iblk_idx].size;
     cache_release_block(kfs->cache, block, 0);
 
     if(kfs->files == NULL){
@@ -249,6 +249,7 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
         kfs->files_tail->next = new;
         kfs->files_tail = new;
     }
+    *uioptr = &new->base;
     //put that struct to opened file struct array
     return 0;
 }
