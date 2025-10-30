@@ -430,11 +430,11 @@ int ktfs_cntl(struct uio* uio, int cmd, void* arg) {
         break;
 
         case FCNTL_GETPOS:
-        *(uint32_t*)arg = file->pos;
+        *(unsigned long*)arg = file->pos;
         break;
 
         case FCNTL_SETPOS:
-        file->pos = *(uint32_t*)arg;
+        file->pos = *(unsigned long*)arg;
         break;
 
         default: return -EINVAL;
