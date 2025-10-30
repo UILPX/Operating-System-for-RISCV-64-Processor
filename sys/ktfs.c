@@ -4,8 +4,6 @@
 
 */
 
-
-
 #ifdef KTFS_TRACE
 #define TRACE
 #endif
@@ -30,7 +28,6 @@
 #include "uio.h"
 #include "uioimpl.h"
 #include <stdint.h>
-#include <string.h>
 
 // INTERNAL TYPE DEFINITIONS
 //
@@ -98,7 +95,7 @@ static struct ktfs_superblock sb;
 int mount_ktfs(const char* name, struct cache* cache) {
     // FIXME
     if(cache == NULL || name == NULL) return -EINVAL;
-    struct ktfs_fs * kfs = kcalloc(1,sizeof(*kfs));
+    struct ktfs_fs * kfs = kcalloc(1,sizeof(struct ktfs_fs));
     if(kfs == NULL)return -ENOMEM;
 
     kfs->base.open = &ktfs_open;
@@ -120,16 +117,6 @@ int mount_ktfs(const char* name, struct cache* cache) {
     sb = *superblock;
     cache_release_block(kfs->cache, superblock, 0);
 
-    //create file array
-    kfs->files = kcalloc(1,sizeof(struct ktfs_file) * 10);//10 file open max
-    if(kfs->files == NULL){kfree(kfs); return -ENOMEM;}
-
-    
-
-
-    
-
-
     return 0;
 }
 
@@ -143,72 +130,113 @@ int mount_ktfs(const char* name, struct cache* cache) {
  */
 int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
     if(fs == NULL || name == NULL || uioptr == NULL) return -EINVAL;
-
+    if (strcmp(name, "/") == 0) return -ENOTSUP;
     struct ktfs_fs * kfs = (struct ktfs_fs *)fs;
 
-    //read dentries
-    uint32_t iblk = sb.root_directory_inode/KTFS_INUM;
-    uint32_t iidx = sb.root_directory_inode%KTFS_INUM;
+    //check if already in list
+    struct ktfs_file * curr = kfs->files;
+    while(curr != NULL){//check existing file
+        if(strcmp(name, curr->dentry.name) == 0){
+            curr->opened = 1;
+            *uioptr = &curr->base;
+            return 0;
+        }
+        curr = curr->next;
+    }
+
+    //not open before read dentries from disk
+    uint32_t iblk = sb.root_directory_inode / KTFS_INUM;
+    uint32_t iidx = sb.root_directory_inode % KTFS_INUM;
     //get first inode block, 1+K+B
     unsigned long long inode_block_pos = (1 + sb.inode_bitmap_block_count +
-        sb.bitmap_block_count + iblk) * KTFS_BLKSZ;
+        sb.bitmap_block_count + (unsigned long long)iblk) * KTFS_BLKSZ;
     //open inode table
     void * block;
     int err = cache_get_block(kfs->cache, inode_block_pos, &block);
-    if(err != 0){kfree(kfs); return err;}
+    if(err != 0) return err;
     struct ktfs_inode_block * inode_block = (struct ktfs_inode_block *)block;
+    struct ktfs_inode root_inode = inode_block->inodes[iidx];
+    cache_release_block(kfs->cache, block, 0);
 
     //calculate number of files
-    uint32_t num_inodes = (inode_block->inodes[iidx].size)/KTFS_DENSZ;
+    uint32_t num_inodes = (root_inode.size / KTFS_DENSZ) - 1;
 
-    /*//create file array
-    kfs->files = kcalloc(1,sizeof(struct ktfs_file) * num_inodes);
-    if(kfs->files == NULL){kfree(kfs); return -ENOMEM;}
-    
-    //set up all uio intf, back pointer
-    for(int i = 0; i < num_inodes; ++i){
-        kfs->files[i].fs = kfs;
-        kfs->files[i].base.intf = &ktfs_file_intf;
-    }*/
     char file_name[KTFS_MAX_FILENAME_LEN + sizeof(uint8_t)];
-    int i = 0;
-    while(strcmp(file_name, name)){//not sure about the range
+    int i = 0;  
+    struct ktfs_dir_entry dentry;
+    int j;
+
+    while(1){//not sure about the range
+        if(strcmp(dentry.name, name) == 0) break;
         if(i > num_inodes){
             return -ENOENT;
         }
+        uint32_t block_num = i / KTFS_DNUM;
+        uint32_t block_idx = i % KTFS_DNUM;
         //read dentry
-        if(i<KTFS_DNUM*KTFS_NUM_DIRECT_DATA_BLOCKS){//dentries in direct blocks
-            uint32_t block_num = i/KTFS_DNUM;
-            uint32_t block_idx = i%KTFS_DNUM;
+        if(block_num < KTFS_NUM_DIRECT_DATA_BLOCKS){//dentries in direct blocks
             err = cache_get_block(kfs->cache, 
-                (KTFS_BLKSZ*(inode_block->inodes->block[block_num])), &block);
-            if(err != 0){kfree(kfs->files); kfree(kfs); return err;}
+                (KTFS_BLKSZ * (unsigned long long)root_inode.block[block_num]), &block);
+            if(err != 0) return err;
             struct ktfs_dentry_block * dentry_block = (struct ktfs_dentry_block *)block;
-            kfs->files[i].dentry = dentry_block->dentries[block_idx];
-        }else if(i<(KTFS_DNUM*KTFS_NUM_DIRECT_DATA_BLOCKS + KTFS_INDIRECT*KTFS_DNUM)){//indirect blocks
-            uint32_t block_num = (i - KTFS_DNUM*KTFS_NUM_DIRECT_DATA_BLOCKS)/(KTFS_DNUM);
-            uint32_t block_idx = (i - KTFS_DNUM*KTFS_NUM_DIRECT_DATA_BLOCKS)%(KTFS_DNUM);
+            dentry = dentry_block->dentries[block_idx];
+            cache_release_block(kfs->cache, block, 0);
+        }else if(block_num < KTFS_NUM_DIRECT_DATA_BLOCKS + KTFS_INDIRECT){//indirect blocks
             err = cache_get_block(kfs->cache, 
-                (KTFS_BLKSZ*(inode_block->inodes->indirect)), &block);
-            if(err != 0){kfree(kfs->files); kfree(kfs); return err;}
+                (KTFS_BLKSZ * (unsigned long long)(root_inode.indirect)), &block);
+            if(err != 0) return err;
+            struct ktfs_indirect_data_block * indirect = (struct ktfs_indirect_data_block *)block;
+            uint32_t indirect_idx = block_num - KTFS_NUM_DIRECT_DATA_BLOCKS;
+            err = cache_get_block(kfs->cache, 
+                (unsigned long long)KTFS_BLKSZ * indirect->data_block[indirect_idx] , &block);
+            if(err != 0) return err;
+            struct ktfs_dentry_block * dentry_block = (struct ktfs_dentry_block *)block;
+            dentry = dentry_block->dentries[block_idx];
+            cache_release_block(kfs->cache, indirect, 0);
+            cache_release_block(kfs->cache, block, 0);
         }else{//double indirect blocks
+            j = block_num - (KTFS_NUM_DIRECT_DATA_BLOCKS + KTFS_INDIRECT);
+            err = cache_get_block(kfs->cache, 
+                (unsigned long long)KTFS_BLKSZ * root_inode.dindirect[j / (KTFS_INDIRECT * KTFS_INDIRECT)], &block);
+            if(err != 0) return err;
+            struct ktfs_indirect_data_block * dindirect = (struct ktfs_indirect_data_block *)block;
+            err = cache_get_block(kfs->cache, 
+                (unsigned long long)KTFS_BLKSZ * dindirect->data_block[j / KTFS_INDIRECT], &block);
+            if(err != 0) return err;
+            struct ktfs_indirect_data_block * indirect = (struct ktfs_indirect_data_block *)block;
+            uint32_t index = j % KTFS_INDIRECT;
+            err = cache_get_block(kfs->cache, 
+                (unsigned long long)KTFS_BLKSZ * indirect->data_block[index], &block);
+            if(err != 0) return err;
+            struct ktfs_dentry_block * dentry_block = (struct ktfs_dentry_block *)block;
+            dentry = dentry_block->dentries[block_idx];
+            cache_release_block(kfs->cache, dindirect, 0);
+            cache_release_block(kfs->cache, indirect, 0);
+            cache_release_block(kfs->cache, block, 0);        
         }
-
         i++;
     }
+
 
     //get inode number,store in linked list
     //get to the newest file
     struct ktfs_file * new = kcalloc(1,sizeof(struct ktfs_file));
     if(new == NULL) return -ENOMEM;
+    *uioptr = &new->base;
+    new->base.intf = &ktfs_file_intf;
+    new->dentry = dentry;
+    new->fs = kfs;
+    new->opened = 1;
+    new->pos = 0;
     if(kfs->files == NULL){
         kfs->files = new;
         kfs->files_tail = new;
     }else{
         kfs->files_tail->next = new;
-        kfs->files_tail = kfs->files_tail->next;
+        kfs->files_tail = new;
     }
     //put that struct to opened file struct array
+    return 0;
 }
 
 /**
@@ -262,7 +290,8 @@ long ktfs_fetch(struct uio* uio, void* buf, unsigned long len) {
     void * block;
     int err;
     //read inode block                 logic not complete
-    err = cache_get_block(kfs->cache, inode_block_num * KTFS_BLKSZ, &block);
+    err = cache_get_block(kfs->cache, 
+        (unsigned long long)inode_block_num * KTFS_BLKSZ, &block);
     if(err != 0) return err;
     //look up inode struct
     struct ktfs_inode_block * inode_block = (struct ktfs_inode_block *) block;
@@ -282,7 +311,8 @@ long ktfs_fetch(struct uio* uio, void* buf, unsigned long len) {
             block_num = inode.block[i];
         }else if(i < KTFS_NUM_DIRECT_DATA_BLOCKS + KTFS_INDIRECT){
             //indirect block logic
-            err = cache_get_block(kfs->cache, inode.indirect * KTFS_BLKSZ, &block);
+            err = cache_get_block(kfs->cache, 
+                (unsigned long long)inode.indirect * KTFS_BLKSZ, &block);
             if(err != 0) return err;
             struct ktfs_indirect_data_block * indirect = (struct ktfs_indirect_data_block *)block;
             block_num = indirect->data_block[i-KTFS_NUM_DIRECT_DATA_BLOCKS];
@@ -290,18 +320,21 @@ long ktfs_fetch(struct uio* uio, void* buf, unsigned long len) {
         }else{
             //double indirect block logic
             j = i - (KTFS_NUM_DIRECT_DATA_BLOCKS + KTFS_INDIRECT);//index in double indirect
-            err = cache_get_block(kfs->cache, inode.dindirect[j/(KTFS_INDIRECT^2)], &block);
+            err = cache_get_block(kfs->cache, 
+                (unsigned long long)inode.dindirect[j/(KTFS_INDIRECT * KTFS_INDIRECT)], &block);
             if(err != 0) return err;
             struct ktfs_indirect_data_block * dindirect = (struct ktfs_indirect_data_block *)block;
             uint32_t indirect_blk = dindirect->data_block[j / KTFS_INDIRECT];
             cache_release_block(kfs->cache, block, 0);
-            err = cache_get_block(kfs->cache, indirect_blk * KTFS_BLKSZ, block);
+            err = cache_get_block(kfs->cache, 
+                (unsigned long long)indirect_blk * KTFS_BLKSZ, block);
             if(err != 0) return err;
             struct ktfs_indirect_data_block * indirect = (struct ktfs_indirect_data_block *)block;
             block_num = indirect->data_block[j % KTFS_INDIRECT];
             cache_release_block(kfs->cache, block, 0);
         }
-        err = cache_get_block(kfs->cache, block_num * KTFS_BLKSZ, &block);
+        err = cache_get_block(kfs->cache, 
+            (unsigned long long)block_num * KTFS_BLKSZ, &block);
         if(err != 0) return err;
         struct ktfs_data_block * db = (struct ktfs_data_block *)block;
         //copy to buf
@@ -317,7 +350,7 @@ long ktfs_fetch(struct uio* uio, void* buf, unsigned long len) {
             }else{
                 copy_size = len - bytes_read;
             }
-            memcpy((char*)buf + bytes_read, &db, bytes_read);
+            memcpy((char*)buf + bytes_read, &db->data, copy_size);
             bytes_read += copy_size;
             if(bytes_read > len){
                 kprintf("read logic wrong read more than need");
@@ -402,6 +435,8 @@ int ktfs_cntl(struct uio* uio, int cmd, void* arg) {
         case FCNTL_SETPOS:
         file->pos = *(uint32_t*)arg;
         break;
+
+        default: return -EINVAL;
     }
     return 0;
 }
@@ -414,7 +449,7 @@ void ktfs_flush(struct filesystem* fs) {
     // FIXME
     // if an error occrus in this function, do nothing and return
     // errata !!!!!!!!!!!!!!!!!!!!!!
-    struct ktfs_fs * kfs = (struct ktfs_fs)fs;
+    struct ktfs_fs * kfs = (struct ktfs_fs *)fs;
     cache_flush(kfs->cache);
     return;
 }
