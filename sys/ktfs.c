@@ -162,13 +162,12 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
     //calculate number of files
     uint32_t num_inodes = (root_inode.size / KTFS_DENSZ); //-1 removed
 
-    char file_name[KTFS_MAX_FILENAME_LEN + sizeof(uint8_t)];
     int i = 0;  
     struct ktfs_dir_entry dentry;
     int j;
 
     while(1){//not sure about the range
-        if(i > num_inodes){
+        if(i >= num_inodes){
             return -ENOENT;
         }
         uint32_t block_num = i / KTFS_DNUM;
@@ -229,6 +228,7 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
     new->fs = kfs;
     new->opened = 1;
     new->pos = 0;
+    // -------------------------------------------need to get size for new
     if(kfs->files == NULL){
         kfs->files = new;
         kfs->files_tail = new;
@@ -342,7 +342,7 @@ long ktfs_fetch(struct uio* uio, void* buf, unsigned long len) {
         uint32_t copy_size;
         if(first_block){
             copy_size = KTFS_BLKSZ - block_start_byte;
-            memcpy((char *)buf, &db->data[block_start_byte], copy_size);
+            memcpy((uint8_t *)buf, db->data + block_start_byte, copy_size);
             bytes_read += copy_size;
             first_block = 0;
         }else{
@@ -351,13 +351,14 @@ long ktfs_fetch(struct uio* uio, void* buf, unsigned long len) {
             }else{
                 copy_size = len - bytes_read;
             }
-            memcpy((char*)buf + bytes_read, db->data, copy_size);
+            memcpy((uint8_t *)buf + bytes_read, db->data, copy_size);
             bytes_read += copy_size;
             if(bytes_read > len){
                 kprintf("read logic wrong read more than need");
                 return bytes_read;
             }
         }
+        cache_release_block(kfs->cache, db, 0);
     }
     return bytes_read;
     
