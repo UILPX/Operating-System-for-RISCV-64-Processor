@@ -306,8 +306,7 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
     struct virtio_blk_req req;
     if (!sto || !buf) return -EINVAL;
     if (!vbd->opened) return -EINVAL;
-    if (pos >= vbd->capacity)
-    return 0; // nothing to read/write
+    if (pos >= vbd->capacity) return 0; // nothing to read/write
 
     if (pos + bytecnt > vbd->capacity)
     bytecnt = vbd->capacity - pos;
@@ -372,9 +371,10 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
     // FIXME
     struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
     struct virtio_blk_req req;
-    if (!vbd->opened) {
-        return -EINVAL;
-    }
+    if (!sto || !buf) return -EINVAL;
+    if (!vbd->opened) return -EINVAL;
+    if (pos >= vbd->capacity) return 0; // nothing to read/write
+
     int bytes_done = 0;
     lock_acquire(&vbd->blk_lock);
 
@@ -426,7 +426,7 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
         bytes_done += chunk_size;
     }
 
-    lock_release(&vbd->lock);
+    lock_release(&vbd->blk_lock);
     return bytes_done;
 }
 
