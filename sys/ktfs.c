@@ -165,7 +165,7 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
 
     int i = 0;  
     struct ktfs_dir_entry dentry;
-    int j;
+    uint32_t j;
 
     while(1){//not sure about the range
         if(i >= num_inodes){
@@ -200,11 +200,12 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
                     root_inode.dindirect[j / (KTFS_INDIRECT * KTFS_INDIRECT)], &block);
             if(err != 0) return err;
             struct ktfs_indirect_data_block * dindirect = (struct ktfs_indirect_data_block *)block;
+
             err = cache_get_block(kfs->cache, (unsigned long long)KTFS_BLKSZ * 
-                    dindirect->data_block[j % (KTFS_INDIRECT * KTFS_INDIRECT)], &block);
+                    dindirect->data_block[(j % (KTFS_INDIRECT * KTFS_INDIRECT)) / KTFS_INDIRECT], &block);
             if(err != 0) return err;
             struct ktfs_indirect_data_block * indirect = (struct ktfs_indirect_data_block *)block;
-            uint32_t index = j % KTFS_INDIRECT;
+            uint32_t index = (j % (KTFS_INDIRECT * KTFS_INDIRECT)) % KTFS_INDIRECT;
             err = cache_get_block(kfs->cache, 
                 (unsigned long long)KTFS_BLKSZ * indirect->data_block[index], &block);
             if(err != 0) return err;
@@ -231,7 +232,7 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
     new->pos = 0;
     // -------------------------------------------need to get size for new
     uint32_t iblk_num = new->dentry.inode / KTFS_INUM;
-    uint32_t iblk_idx = new->dentry.inode / KTFS_INUM;
+    uint32_t iblk_idx = new->dentry.inode % KTFS_INUM;
     unsigned long long inode_block_pos = 
         (1 + sb.inode_bitmap_block_count + sb.bitmap_block_count +  iblk_num);
     err = cache_get_block(kfs->cache, 
