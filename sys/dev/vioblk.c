@@ -248,7 +248,7 @@ void vioblk_attach(volatile struct virtio_mmio_regs* regs, int irqno) {
     vbd->opened = 0;
     vbd->vq.desc = kcalloc(3, sizeof(struct virtq_desc));
     vbd->vq.avail = kcalloc(1, VIRTQ_AVAIL_SIZE(3));
-    vbd->vq.used = kcalloc(1, VIRTQ_AVAIL_SIZE(3));
+    vbd->vq.used = kcalloc(1, VIRTQ_USED_SIZE(3));
     vbd->last_used = 0;
 
     condition_init(&vbd->data_ready, "vioblk.used");
