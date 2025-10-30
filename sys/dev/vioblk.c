@@ -252,6 +252,7 @@ void vioblk_attach(volatile struct virtio_mmio_regs* regs, int irqno) {
     vbd->vq.avail = kcalloc(1, VIRTQ_AVAIL_SIZE(3));
     vbd->vq.used = kcalloc(1, VIRTQ_USED_SIZE(3));
     vbd->last_used = 0;
+    vbd->blksz = blksz;
     vbd->capacity = ((unsigned long long)regs->config.blk.capacity) * blksz;
 
     lock_init(&vbd->blk_lock);
@@ -374,6 +375,9 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
     if (!sto || !buf) return -EINVAL;
     if (!vbd->opened) return -EINVAL;
     if (pos >= vbd->capacity) return 0; // nothing to read/write
+
+    if (pos + bytecnt > vbd->capacity)
+    bytecnt = vbd->capacity - pos;
 
     int bytes_done = 0;
     lock_acquire(&vbd->blk_lock);
