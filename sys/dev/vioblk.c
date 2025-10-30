@@ -303,7 +303,6 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
     if (!vbd->opened) {
         return -EINVAL;
     }
-    if (bytecnt == 0) return 0;
 
     int bytes_done = 0;
 
@@ -333,10 +332,10 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
         vbd->vq.desc[1].next = 2;
 
         //status
-        vbd->vq.desc[0].addr = (uint64_t)&req.status;
-        vbd->vq.desc[0].len = 1; 
-        vbd->vq.desc[0].flags = VIRTQ_DESC_F_WRITE;
-        vbd->vq.desc[0].next = 0;
+        vbd->vq.desc[2].addr = (uint64_t)&req.status;
+        vbd->vq.desc[2].len = 1; 
+        vbd->vq.desc[2].flags = VIRTQ_DESC_F_WRITE;
+        vbd->vq.desc[2].next = 0;
 
         //send to device
         vbd->vq.avail->ring[vbd->vq.avail->idx % vbd->regs->queue_num_max] = 0;
@@ -366,8 +365,6 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
     if (!vbd->opened) {
         return -EINVAL;
     }
-    if (bufsz == 0) return 0;
-
     int bytes_done = 0;
 
     while (bytes_done < bytecnt){
@@ -396,10 +393,10 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
         vbd->vq.desc[1].next = 2;
 
         //status
-        vbd->vq.desc[0].addr = (uint64_t)&req.status;
-        vbd->vq.desc[0].len = 1; 
-        vbd->vq.desc[0].flags = VIRTQ_DESC_F_WRITE;
-        vbd->vq.desc[0].next = 0;
+        vbd->vq.desc[2].addr = (uint64_t)&req.status;
+        vbd->vq.desc[2].len = 1; 
+        vbd->vq.desc[2].flags = VIRTQ_DESC_F_WRITE;
+        vbd->vq.desc[2].next = 0;
 
         //send to device
         vbd->vq.avail->ring[vbd->vq.avail->idx % vbd->regs->queue_num_max] = 0;
@@ -417,19 +414,35 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
 
         bytes_done += chunk_size;
     }
+    return bytes_done;
 }
 
 static int vioblk_storage_cntl(struct storage* sto, int op, void* arg) {
     // FIXME
+    if (!sto) return -EINVAL;
     struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
 
-    return -ENOTSUP;
+    if (op == FCNTL_GETEND) {
+        if (!arg) return -EINVAL;
+        *(unsigned long long*) arg = vbd->capacity;
+        return 0;
+    }
+
+    return -ENOTSUP;  
 }
 
 static void vioblk_isr(int irqno, void* aux) {
     // FIXME
-    struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
+    if (!aux) return;
+    struct vioblk_storage* vbd = (struct vioblk_storage*)aux;
+    if(!vbd->regs) return;
 
+
+    uint32_t intr_status = vbd->regs->interrupt_status;
+    if (intr_status != 0){
+        vbd->regs->interrupt_ack = intr_status;
+        condition_broadcast(&vbd->data_ready);
+    }
 
     return;
 }
