@@ -261,7 +261,6 @@ void vioblk_attach(volatile struct virtio_mmio_regs* regs, int irqno) {
     // fence o,oi
     __sync_synchronize();
 
-
     storage_init(&vbd->base, &vioblk_storage_intf, vbd->capacity);
     register_device(VIOBLK_NAME, DEV_STORAGE, vbd);
 
@@ -289,6 +288,7 @@ static int vioblk_storage_open(struct storage* sto) {
 static void vioblk_storage_close(struct storage* sto) {
     // FIXME
     struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
+    if(!vbd->opened) return;
 
     virtio_reset_virtq(vbd->regs, 0);
     disable_intr_source(vbd->irqno);
@@ -298,13 +298,17 @@ static void vioblk_storage_close(struct storage* sto) {
 static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, void* buf,
                                  unsigned long bytecnt) {
     // FIXME
-    // fetch = read
     struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
     struct virtio_blk_req req;
     if (!sto || !buf) return -EINVAL;
     if (!vbd->opened) {
         return -EINVAL;
     }
+    if (pos >= vbd->capacity)
+    return 0; // nothing to read/write
+
+    if (pos + bytecnt > vbd->capacity)
+    bytecnt = vbd->capacity - pos;
 
     int bytes_done = 0;
 
@@ -320,27 +324,29 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
         req.sector = (pos + bytes_done) / vbd->blksz;
         req.status = 0;
 
+        int desc_idx = vbd->vq.avail->idx % 3;
+
         // fill descriptors: header, data, status
         // header
-        vbd->vq.desc[0].addr = (uintptr_t)&req;
-        vbd->vq.desc[0].len = 16; // header = sizeof(type+reserved+sector)
-        vbd->vq.desc[0].flags = VIRTQ_DESC_F_NEXT;
-        vbd->vq.desc[0].next = 1;
+        vbd->vq.desc[desc_idx].addr = (uintptr_t)&req;
+        vbd->vq.desc[desc_idx].len = 16; // header = sizeof(type+reserved+sector)
+        vbd->vq.desc[desc_idx].flags = VIRTQ_DESC_F_NEXT;
+        vbd->vq.desc[desc_idx].next =  (desc_idx + 1) % 3;
 
         //data
-        vbd->vq.desc[1].addr = (uintptr_t)((char*)buf + bytes_done); // no need for memcpy since we copy straight here
-        vbd->vq.desc[1].len = chunk_size; 
-        vbd->vq.desc[1].flags = VIRTQ_DESC_F_WRITE | VIRTQ_DESC_F_NEXT;
-        vbd->vq.desc[1].next = 2;
+        vbd->vq.desc[(desc_idx + 1) % 3].addr = (uintptr_t)((char*)buf + bytes_done); // no need for memcpy since we copy straight here
+        vbd->vq.desc[(desc_idx + 1) % 3].len = chunk_size; 
+        vbd->vq.desc[(desc_idx + 1) % 3].flags = VIRTQ_DESC_F_WRITE | VIRTQ_DESC_F_NEXT;
+        vbd->vq.desc[(desc_idx + 1) % 3].next =  (desc_idx + 2) % 3;
 
         //status
-        vbd->vq.desc[2].addr = (uint64_t)&req.status;
-        vbd->vq.desc[2].len = 1; 
-        vbd->vq.desc[2].flags = VIRTQ_DESC_F_WRITE;
-        vbd->vq.desc[2].next = 0;
+        vbd->vq.desc[(desc_idx + 2) % 3].addr = (uint64_t)&req.status;
+        vbd->vq.desc[(desc_idx + 2) % 3].len = 1; 
+        vbd->vq.desc[(desc_idx + 2) % 3].flags = VIRTQ_DESC_F_WRITE;
+        vbd->vq.desc[(desc_idx + 2) % 3].next = 0;
 
         //send to device
-        vbd->vq.avail->ring[vbd->vq.avail->idx % 3] = 0;
+        vbd->vq.avail->ring[vbd->vq.avail->idx % 3] = desc_idx;
         __sync_synchronize();
         vbd->vq.avail->idx++;
         __sync_synchronize();
@@ -381,27 +387,29 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
         req.sector = (pos + bytes_done) / vbd->blksz;
         req.status = 0;
 
+        int desc_idx = vbd->vq.avail->idx % 3;
+
         // fill descriptors: header, data, status
         // header
-        vbd->vq.desc[0].addr = (uintptr_t)&req;
-        vbd->vq.desc[0].len = 16; // header = sizeof(type+reserved+sector)
-        vbd->vq.desc[0].flags = VIRTQ_DESC_F_NEXT;
-        vbd->vq.desc[0].next = 1;
+        vbd->vq.desc[desc_idx].addr = (uintptr_t)&req;
+        vbd->vq.desc[desc_idx].len = 16; // header = sizeof(type+reserved+sector)
+        vbd->vq.desc[desc_idx].flags = VIRTQ_DESC_F_NEXT;
+        vbd->vq.desc[desc_idx].next = (desc_idx + 1) % 3;
 
         //data
-        vbd->vq.desc[1].addr = (uintptr_t)((char*)buf + bytes_done); // no need for memcpy since we copy straight here
-        vbd->vq.desc[1].len = chunk_size; 
-        vbd->vq.desc[1].flags = VIRTQ_DESC_F_NEXT;
-        vbd->vq.desc[1].next = 2;
+        vbd->vq.desc[(desc_idx + 1) % 3].addr = (uintptr_t)((char*)buf + bytes_done); // no need for memcpy since we copy straight here
+        vbd->vq.desc[(desc_idx + 1) % 3].len = chunk_size; 
+        vbd->vq.desc[(desc_idx + 1) % 3].flags = VIRTQ_DESC_F_NEXT;
+        vbd->vq.desc[(desc_idx + 1) % 3].next = (desc_idx + 2) % 3;
 
         //status
-        vbd->vq.desc[2].addr = (uint64_t)&req.status;
-        vbd->vq.desc[2].len = 1; 
-        vbd->vq.desc[2].flags = VIRTQ_DESC_F_WRITE;
-        vbd->vq.desc[2].next = 0;
+        vbd->vq.desc[(desc_idx + 2) % 3].addr = (uint64_t)&req.status;
+        vbd->vq.desc[(desc_idx + 2) % 3].len = 1; 
+        vbd->vq.desc[(desc_idx + 2) % 3].flags = VIRTQ_DESC_F_WRITE;
+        vbd->vq.desc[(desc_idx + 2) % 3].next = 0;
 
         //send to device
-        vbd->vq.avail->ring[vbd->vq.avail->idx % 3] = 0;
+        vbd->vq.avail->ring[vbd->vq.avail->idx % 3] = desc_idx;
         __sync_synchronize();
         vbd->vq.avail->idx++;
         __sync_synchronize();
@@ -424,13 +432,25 @@ static int vioblk_storage_cntl(struct storage* sto, int op, void* arg) {
     if (!sto) return -EINVAL;
     struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
 
-    if (op == FCNTL_GETEND) {
-        if (!arg) return -EINVAL;
-        *(unsigned long long*) arg = vbd->capacity;
-        return 0;
-    }
+        switch (op) {
+        case FCNTL_GETEND:
+            if (!arg) return -EINVAL;
+            *(unsigned long long *)arg = vbd->capacity;
+            return 0;
 
-    return -ENOTSUP;  
+        case FCNTL_SETEND:
+            if (!arg) return -EINVAL;
+            vbd->capacity = *(unsigned long long *)arg;
+            return 0;
+
+        case FCNTL_GETPOS:
+            if (!arg) return -EINVAL;
+            *(unsigned long long *)arg = 0;
+            return 0;
+
+        default:
+            return -ENOTSUP;
+    }
 }
 
 static void vioblk_isr(int irqno, void* aux) {
