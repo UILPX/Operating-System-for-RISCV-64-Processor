@@ -48,6 +48,7 @@ struct cache{
     struct cache_block* block_table[CACHESIZE];
     struct storage* back_device;
     int used_count;                 // count how many blocks are in use
+    struct condition all_block_using;       // condition that all the block is in use and miss cache needs to wait
 };
 
 /**
@@ -122,15 +123,24 @@ int cache_get_block(struct cache* cache, unsigned long long pos, void** pptr) {
     // check if the cache has free space
     if(cache->used_count == CACHESIZE){
         // find the least hit block
-        int min_hit = cache->block_table[0]->hit_count;
-        blkptr = cache->block_table[0];
-        for(int i = 1; i < CACHESIZE; i++){
+        int min_hit;
+        while(blkptr == NULL){
+            min_hit = -1;
+            blkptr = NULL;
+            for(int i = 0; i < CACHESIZE; i++){
             // iterate through blocks not using by other thread
-            if(cache->block_table[i]->block_lock.cnt == 0 && cache->block_table[i]->hit_count < min_hit){
-                min_hit = cache->block_table[i]->hit_count;
-                blkptr = cache->block_table[i];
+                if(cache->block_table[i]->block_lock.cnt == 0){
+                    if(blkptr == NULL || cache->block_table[i]->hit_count < min_hit){
+                        min_hit = cache->block_table[i]->hit_count;
+                        blkptr = cache->block_table[i];
+                    }
+                }
+            }
+            if(blkptr == NULL){
+                condition_wait(&cache->all_block_using);
             }
         }
+        
         // restore the cache
         int check = cache_restore_block(cache, (void *)blkptr);
         if(check != 0) return check;
@@ -185,7 +195,15 @@ void cache_release_block(struct cache* cache, void* pblk, int dirty) {
     if(blkptr->data != pblk) return;
 
     // release the lock
-    lock_release(&blkptr->block_lock);
+    if(blkptr->block_lock.cnt != 0){
+        // some thread is waiting for this block to be released
+        lock_release(&blkptr->block_lock);
+    }
+    else{
+        // no body is waiting for this block to be release, so who ever wait for a free block in 
+        // cache could use this block
+        condition_broadcast(&cache->all_block_using);
+    }
     blkptr->dirty = dirty;
 }
 
