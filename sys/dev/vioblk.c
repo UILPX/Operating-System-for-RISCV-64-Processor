@@ -250,6 +250,7 @@ void vioblk_attach(volatile struct virtio_mmio_regs* regs, int irqno) {
     vbd->vq.avail = kcalloc(1, VIRTQ_AVAIL_SIZE(3));
     vbd->vq.used = kcalloc(1, VIRTQ_USED_SIZE(3));
     vbd->last_used = 0;
+    vbd->capacity = ((unsigned long long)regs->config.blk.capacity) * blksz;
 
     condition_init(&vbd->data_ready, "vioblk.used");
 
@@ -259,6 +260,7 @@ void vioblk_attach(volatile struct virtio_mmio_regs* regs, int irqno) {
     regs->status |= VIRTIO_STAT_DRIVER_OK; //set the driver to OK
     // fence o,oi
     __sync_synchronize();
+
 
     storage_init(&vbd->base, &vioblk_storage_intf, vbd->capacity);
     register_device(VIOBLK_NAME, DEV_STORAGE, vbd);
