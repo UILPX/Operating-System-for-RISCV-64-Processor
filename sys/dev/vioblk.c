@@ -253,7 +253,6 @@ void vioblk_attach(volatile struct virtio_mmio_regs* regs, int irqno) {
     vbd->vq.used = kcalloc(1, VIRTQ_USED_SIZE(3));
     vbd->last_used = 0;
     vbd->capacity = ((unsigned long long)regs->config.blk.capacity) * blksz;
-    vbd->next_free_desc = 0;
 
     lock_init(&vbd->blk_lock);
 
