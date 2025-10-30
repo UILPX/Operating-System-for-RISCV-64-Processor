@@ -116,7 +116,7 @@ int mount_ktfs(const char* name, struct cache* cache) {
     if(err != 0){kfree(kfs); return err;}
     struct ktfs_superblock * superblock = (struct ktfs_superblock *)block;
     sb = *superblock;
-    cache_release_block(kfs->cache, superblock, 0);
+    cache_release_block(kfs->cache, block, 0);
 
     return 0;
 }
