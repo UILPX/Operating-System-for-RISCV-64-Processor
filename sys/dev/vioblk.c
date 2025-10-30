@@ -85,6 +85,8 @@ struct vioblk_storage {
     struct condition data_ready;
     unsigned int blksz; 
     unsigned long long capacity; // total storage capacity in bytes
+
+    struct lock blk_lock; 
 };
 
 // request can be read, write, disard, write zeroes, flush, get  device  ID string command, secure erase
@@ -251,6 +253,9 @@ void vioblk_attach(volatile struct virtio_mmio_regs* regs, int irqno) {
     vbd->vq.used = kcalloc(1, VIRTQ_USED_SIZE(3));
     vbd->last_used = 0;
     vbd->capacity = ((unsigned long long)regs->config.blk.capacity) * blksz;
+    vbd->next_free_desc = 0;
+
+    lock_init(&vbd->blk_lock);
 
     condition_init(&vbd->data_ready, "vioblk.used");
 
@@ -301,9 +306,7 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
     struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
     struct virtio_blk_req req;
     if (!sto || !buf) return -EINVAL;
-    if (!vbd->opened) {
-        return -EINVAL;
-    }
+    if (!vbd->opened) return -EINVAL;
     if (pos >= vbd->capacity)
     return 0; // nothing to read/write
 
@@ -311,6 +314,7 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
     bytecnt = vbd->capacity - pos;
 
     int bytes_done = 0;
+    lock_acquire(&vbd->blk_lock);
 
     while (bytes_done < bytecnt){
         int chunk_size;
@@ -324,29 +328,27 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
         req.sector = (pos + bytes_done) / vbd->blksz;
         req.status = 0;
 
-        int desc_idx = vbd->vq.avail->idx % 3;
-
         // fill descriptors: header, data, status
         // header
-        vbd->vq.desc[desc_idx].addr = (uintptr_t)&req;
-        vbd->vq.desc[desc_idx].len = 16; // header = sizeof(type+reserved+sector)
-        vbd->vq.desc[desc_idx].flags = VIRTQ_DESC_F_NEXT;
-        vbd->vq.desc[desc_idx].next =  (desc_idx + 1) % 3;
+        vbd->vq.desc[0].addr = (uintptr_t)&req;
+        vbd->vq.desc[0].len = 16; // header = sizeof(type+reserved+sector)
+        vbd->vq.desc[0].flags = VIRTQ_DESC_F_NEXT;
+        vbd->vq.desc[0].next =  1;
 
         //data
-        vbd->vq.desc[(desc_idx + 1) % 3].addr = (uintptr_t)((char*)buf + bytes_done); // no need for memcpy since we copy straight here
-        vbd->vq.desc[(desc_idx + 1) % 3].len = chunk_size; 
-        vbd->vq.desc[(desc_idx + 1) % 3].flags = VIRTQ_DESC_F_WRITE | VIRTQ_DESC_F_NEXT;
-        vbd->vq.desc[(desc_idx + 1) % 3].next =  (desc_idx + 2) % 3;
+        vbd->vq.desc[1].addr = (uintptr_t)((char*)buf + bytes_done); // no need for memcpy since we copy straight here
+        vbd->vq.desc[1].len = chunk_size; 
+        vbd->vq.desc[1].flags = VIRTQ_DESC_F_WRITE | VIRTQ_DESC_F_NEXT;
+        vbd->vq.desc[1].next =  2;
 
         //status
-        vbd->vq.desc[(desc_idx + 2) % 3].addr = (uint64_t)&req.status;
-        vbd->vq.desc[(desc_idx + 2) % 3].len = 1; 
-        vbd->vq.desc[(desc_idx + 2) % 3].flags = VIRTQ_DESC_F_WRITE;
-        vbd->vq.desc[(desc_idx + 2) % 3].next = 0;
+        vbd->vq.desc[2].addr = (uint64_t)&req.status;
+        vbd->vq.desc[2].len = 1; 
+        vbd->vq.desc[2].flags = VIRTQ_DESC_F_WRITE;
+        vbd->vq.desc[2].next = 0;
 
         //send to device
-        vbd->vq.avail->ring[vbd->vq.avail->idx % 3] = desc_idx;
+        vbd->vq.avail->ring[vbd->vq.avail->idx % 3] = 0;
         __sync_synchronize();
         vbd->vq.avail->idx++;
         __sync_synchronize();
@@ -362,6 +364,7 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
         bytes_done += chunk_size;
     }
 
+    lock_release(&vbd->blk_lock);
     return bytes_done;
 }
 
@@ -374,6 +377,7 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
         return -EINVAL;
     }
     int bytes_done = 0;
+    lock_acquire(&vbd->blk_lock);
 
     while (bytes_done < bytecnt){
         int chunk_size;
@@ -387,29 +391,27 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
         req.sector = (pos + bytes_done) / vbd->blksz;
         req.status = 0;
 
-        int desc_idx = vbd->vq.avail->idx % 3;
-
         // fill descriptors: header, data, status
         // header
-        vbd->vq.desc[desc_idx].addr = (uintptr_t)&req;
-        vbd->vq.desc[desc_idx].len = 16; // header = sizeof(type+reserved+sector)
-        vbd->vq.desc[desc_idx].flags = VIRTQ_DESC_F_NEXT;
-        vbd->vq.desc[desc_idx].next = (desc_idx + 1) % 3;
+        vbd->vq.desc[0].addr = (uintptr_t)&req;
+        vbd->vq.desc[0].len = 16; // header = sizeof(type+reserved+sector)
+        vbd->vq.desc[0].flags = VIRTQ_DESC_F_NEXT;
+        vbd->vq.desc[0].next = 1;
 
         //data
-        vbd->vq.desc[(desc_idx + 1) % 3].addr = (uintptr_t)((char*)buf + bytes_done); // no need for memcpy since we copy straight here
-        vbd->vq.desc[(desc_idx + 1) % 3].len = chunk_size; 
-        vbd->vq.desc[(desc_idx + 1) % 3].flags = VIRTQ_DESC_F_NEXT;
-        vbd->vq.desc[(desc_idx + 1) % 3].next = (desc_idx + 2) % 3;
+        vbd->vq.desc[1].addr = (uintptr_t)((char*)buf + bytes_done); // no need for memcpy since we copy straight here
+        vbd->vq.desc[1].len = chunk_size; 
+        vbd->vq.desc[1].flags = VIRTQ_DESC_F_NEXT;
+        vbd->vq.desc[1].next = 2;
 
         //status
-        vbd->vq.desc[(desc_idx + 2) % 3].addr = (uint64_t)&req.status;
-        vbd->vq.desc[(desc_idx + 2) % 3].len = 1; 
-        vbd->vq.desc[(desc_idx + 2) % 3].flags = VIRTQ_DESC_F_WRITE;
-        vbd->vq.desc[(desc_idx + 2) % 3].next = 0;
+        vbd->vq.desc[2].addr = (uint64_t)&req.status;
+        vbd->vq.desc[2].len = 1; 
+        vbd->vq.desc[2].flags = VIRTQ_DESC_F_WRITE;
+        vbd->vq.desc[2].next = 0;
 
         //send to device
-        vbd->vq.avail->ring[vbd->vq.avail->idx % 3] = desc_idx;
+        vbd->vq.avail->ring[vbd->vq.avail->idx % 3] = 0;
         __sync_synchronize();
         vbd->vq.avail->idx++;
         __sync_synchronize();
@@ -424,6 +426,8 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
 
         bytes_done += chunk_size;
     }
+
+    lock_release(&vbd->lock);
     return bytes_done;
 }
 
