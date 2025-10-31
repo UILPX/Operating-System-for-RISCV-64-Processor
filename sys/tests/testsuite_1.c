@@ -100,8 +100,6 @@ int test_simple_storage_write() {
     return 0;
 }
 
-
-
 int test_simple_ramdisk_uio_read() {
     struct uio* ruio;
     ramdisk_attach();
@@ -229,6 +227,7 @@ int test_ktfs_ramdisk(){
     kprintf("cache created\n");
 
     int err = mount_ktfs("cd", cptr);
+<<<<<<< HEAD
     if (err) {
         kprintf("mount_ktfs err %d\n", err);
         return err;
@@ -302,11 +301,86 @@ int test_ktfs_vioblk(){
     kprintf("cache created\n");
 
     int err = mount_ktfs("c", cptr);
+=======
+>>>>>>> afa13d2 (test sry)
     if (err) {
         kprintf("mount_ktfs err %d\n", err);
         return err;
     }
-    kprintf("ktfs mounted at 'c'\n");
+    kprintf("ktfs mounted at 'cd'\n");
+
+    const char *file_name = "trek";
+    struct uio *uio_trek;
+    err = open_file("c", file_name, &uio_trek);
+    if (err != 0) {
+        kprintf("open_file failed for %s, err %d\n", file_name, err);
+        return -ENOENT;
+    }
+    kprintf("opened file: %s\n", file_name);
+
+    void (*entry_ptr)(void);
+    kprintf("starting elf_load\n");
+    retval = elf_load(uio_trek, &entry_ptr);
+    if (retval < 0) {
+        kprintf("elf load failed with retval %d\n", retval);
+        return retval;
+    }
+    kprintf("elf loaded successfully\n");
+
+    kprintf("spawning thread\n");
+    retval = spawn_thread("hellothr", entry_ptr, termio);
+    if (retval < 0) {
+        kprintf("spawn thread failed with retval %d\n", retval);
+        return retval;
+    }
+    kprintf("thread spawned, waiting for completion\n");
+
+    thread_join(retval);
+    kprintf("thread completed\n");
+    return 0;
+}
+
+int test_ktfs_vioblk(){
+    struct storage* disk;
+    struct uio* ruio;
+    struct cache* cptr;
+    struct uio* termio;
+    int retval;
+
+    if (open_file(DEVMNTNAME, "vioblk0", &ruio) != 0) {
+        kprintf("open vioblk failed\n");
+        return -ENOENT;
+    }
+    kprintf("vioblk0 opened\n");
+
+    if (open_file(DEVMNTNAME, "uart1", &termio) != 0) {
+        kprintf("open uart1 failed\n");
+        return -ENOENT;
+    }
+    kprintf("uart1 opened\n");
+
+    disk = find_storage("vioblk", 0);
+    if (disk == NULL) {
+        kprintf("find_storage failed\n");
+        return -ENOENT;
+    }
+    kprintf("storage found\n");
+
+    storage_open(disk);
+    kprintf("storage opened\n");
+
+    if (create_cache(disk, &cptr) != 0) {
+        kprintf("create_cache failed\n");
+        return -EIO;
+    }
+    kprintf("cache created\n");
+
+    int err = mount_ktfs("cdrive", cptr);
+    if (err) {
+        kprintf("mount_ktfs err %d\n", err);
+        return err;
+    }
+    kprintf("ktfs mounted at 'cdrive'\n");
 
     const char *file_name = "trek";
     struct uio *uio_trek;
@@ -345,7 +419,11 @@ void run_testsuite_1() {
 
     kprintf("\n!!!!!!!!!!!!\n");
 
+<<<<<<< HEAD
     retval = test_ktfs_vioblk();
+=======
+    retval = test_ktfs_ramdisk();
+>>>>>>> afa13d2 (test sry)
     test_output = (retval == 0) ? "test1 passed!" : "test1 failed!"; 
     kprintf("\n%s\n", test_output);
 }
