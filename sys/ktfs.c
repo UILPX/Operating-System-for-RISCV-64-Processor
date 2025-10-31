@@ -394,7 +394,7 @@ long ktfs_fetch(struct uio* uio, void* buf, unsigned long len) {
             memcpy((uint8_t *)buf + bytes_read, db->data, copy_size);
             bytes_read += copy_size;
             if(bytes_read > len){
-                kprintf("read logic wrong read more than need");
+                kprintf("read logic wrong read more than need\n");
                 return bytes_read;
             }
         }
