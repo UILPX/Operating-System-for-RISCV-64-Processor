@@ -18,6 +18,7 @@
 #include "filesys.h"
 #include "error.h"
 #include "cache.h"
+#include "dev/ramdisk.h"
 
 // include testsuite(s)
 #include "testsuite_1.h"
@@ -48,9 +49,11 @@ void main(void) {
 
     attach_devices();
 
+    //ramdisk_attach();
+
     enable_interrupts();
 
-    mount_cdrive();
+    //mount_cdrive();
 
     // Run the testsuite
     run_testsuite_1();

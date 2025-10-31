@@ -226,12 +226,12 @@ int test_ktfs_ramdisk(){
     }
     kprintf("cache created\n");
 
-    int err = mount_ktfs("cd", cptr);
+    int err = mount_ktfs("c", cptr);
     if (err) {
         kprintf("mount_ktfs err %d\n", err);
         return err;
     }
-    kprintf("ktfs mounted at 'cd'\n");
+    kprintf("ktfs mounted at 'c'\n");
 
     const char *file_name = "trek";
     struct uio *uio_trek;
@@ -299,12 +299,12 @@ int test_ktfs_vioblk(){
     }
     kprintf("cache created\n");
 
-    int err = mount_ktfs("cd", cptr);
+    int err = mount_ktfs("c", cptr);
     if (err) {
         kprintf("mount_ktfs err %d\n", err);
         return err;
     }
-    kprintf("ktfs mounted at 'cd'\n");
+    kprintf("ktfs mounted at 'c'\n");
 
     const char *file_name = "trek";
     struct uio *uio_trek;
@@ -344,7 +344,7 @@ void run_testsuite_1() {
 
     kprintf("\n!!!!!!!!!!!!\n");
 
-    retval = test_simple_storage_read();
+    retval = test_ktfs_ramdisk();
     test_output = (retval == 0) ? "test1 passed!" : "test1 failed!"; 
     kprintf("\n%s\n", test_output);
 }
