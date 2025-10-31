@@ -169,19 +169,20 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
     }
 
     //not open before read dentries from disk
-    uint32_t iblk = kfs->sb.root_directory_inode / KTFS_INUM;
-    uint32_t iidx = kfs->sb.root_directory_inode % KTFS_INUM;
+    int inum = KTFS_INUM;
+    uint32_t iblk = kfs->sb.root_directory_inode / inum;
+    uint32_t iidx = kfs->sb.root_directory_inode % inum;
     //get first inode block, 1+K+B
     unsigned long long root_inode_block_pos = kfs->inodeblock_offset + (unsigned long long)iblk;
     //open inode table
     void * block;
     int err = cache_get_block(kfs->cache, KTFS_BLKSZ * root_inode_block_pos, &block);
     if(err != 0) return err;
-    kprintf("root inode open\n");
+    //kprintf("root inode open\n");
     struct ktfs_inode_block * inode_block = (struct ktfs_inode_block *)block;
     struct ktfs_inode root_inode = inode_block->inodes[iidx];
     cache_release_block(kfs->cache, block, 0);
-    kprintf("root inode size %d, block pointer %d\n", root_inode.size, root_inode.block[0]);
+    //kprintf("root inode size %d, block pointer %d\n", root_inode.size, root_inode.block[0]);
 
     //calculate number of files
     uint32_t num_dentries = (root_inode.size / KTFS_DENSZ); //-1 removed
