@@ -315,6 +315,7 @@ void running_thread_exit(void) {
      // FIXME your code goes here
     if(TP->id == MAIN_TID) halt_success();  //if main thread, halt_success
     set_thread_state(TP, THREAD_EXITED);    //set state to exited
+    release_all_thread_locks(TP);
     if(TP->parent != NULL) condition_broadcast(&TP->parent->child_exit);   
     running_thread_suspend();               // ^ wake up parent waiting
     halt_failure();                         //if return, halt fail
