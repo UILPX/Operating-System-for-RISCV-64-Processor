@@ -156,7 +156,8 @@ int cache_get_block(struct cache* cache, unsigned long long pos, void** pptr) {
     }
 
     // Read from disk to cache
-    long check = cache->back_device->intf->fetch(cache->back_device, pos, (void *)blkptr->data, CACHE_BLKSZ);
+    //long check = cache->back_device->intf->fetch(cache->back_device, pos, (void *)blkptr->data, CACHE_BLKSZ);
+    long check = storage_fetch(cache->back_device, pos, (void *)blkptr->data, CACHE_BLKSZ);
     if(check != CACHE_BLKSZ) return -EIO;
     // acquireing lock for this block                                                                      lock release at cache_release_block
     lock_acquire(&blkptr->block_lock);
@@ -258,7 +259,8 @@ int cache_restore_block(struct cache* cache, void* pblk) {
         return 0;
     }
 
-    long check = cache->back_device->intf->store(cache->back_device, blkptr->back_pos, blkptr->data, CACHE_BLKSZ);
+    //long check = cache->back_device->intf->store(cache->back_device, blkptr->back_pos, blkptr->data, CACHE_BLKSZ);
+    long check = storage_store(cache->back_device, blkptr->back_pos, blkptr->data, CACHE_BLKSZ);
     blkptr->back_pos = 0;
     if(check != CACHE_BLKSZ) return -EINVAL;
 
