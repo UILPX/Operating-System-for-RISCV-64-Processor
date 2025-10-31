@@ -96,6 +96,26 @@ int test_cache_get_and_release_block() {
     return 0;
 }
 
+
+int test_cache_get_and_release_block_vioblk() {
+    struct storage* disk;
+    struct cache* cptr;
+    ramdisk_attach();
+    disk = find_storage("vioblk", 0);
+    storage_open(disk);
+    create_cache(disk, &cptr);
+    char* buf;
+    cache_get_block(cptr, 512, &buf);
+    for (int i = 0; i < 512; ++i) {
+        //kprintf("buf[%d] = %c\n", i, buf[i]);
+        kprintf("%c", buf[i]);
+    }
+    cache_release_block(cptr, buf, 0);
+    cache_flush(cptr);
+    return 0;
+}
+
+
 // Add args, structs, includes, defines
 void run_testsuite_1() {
     int retval = -EINVAL;
@@ -103,7 +123,7 @@ void run_testsuite_1() {
 
     kprintf("!!!!!!!!!!!!\n");
 
-    retval = test_elf_load_with_ramdisk_uio();
+    retval = test_cache_get_and_release_block_vioblk();
     test_output = (retval == 0) ? "test1 passed!" : "test1 failed!"; 
     kprintf("\n%s\n", test_output);
 }

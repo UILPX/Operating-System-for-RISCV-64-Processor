@@ -309,17 +309,21 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
     if (!vbd->opened) return -EINVAL;
     if (pos >= vbd->capacity) return 0; // nothing to read/write
 
-    if (pos + bytecnt > vbd->capacity)
-    bytecnt = vbd->capacity - pos;
+    if (pos + bytecnt > vbd->capacity) bytecnt = vbd->capacity - pos;
+    kprintf("bytecnt: %d\n", bytecnt);
 
     int bytes_done = 0;
+    void* temp_buf[512];
     lock_acquire(&vbd->blk_lock);
 
     while (bytes_done < bytecnt){
-        int chunk_size;
-        if ((bytecnt - bytes_done) < vbd->blksz){
-            chunk_size = bytecnt - bytes_done;
-        } else chunk_size = vbd->blksz;
+        int chunk_size = bytecnt - bytes_done;
+        int offset = (pos + bytes_done) % vbd->blksz; // where in the sector are we starting?
+        if (chunk_size > vbd->blksz){
+            chunk_size = vbd->blksz - offset; // number of bytes we still need to fill out
+        }
+
+        kprintf("chunk_size: %d\n", chunk_size);
 
         // set up the request
         req.type = VIRTIO_BLK_T_IN;
@@ -329,13 +333,13 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
 
         // fill descriptors: header, data, status
         // header
-        vbd->vq.desc[0].addr = (uintptr_t)&req;
+        vbd->vq.desc[0].addr = (uintptr_t)&req; 
         vbd->vq.desc[0].len = 16; // header = sizeof(type+reserved+sector)
         vbd->vq.desc[0].flags = VIRTQ_DESC_F_NEXT;
         vbd->vq.desc[0].next =  1;
 
         //data
-        vbd->vq.desc[1].addr = (uintptr_t)((char*)buf + bytes_done); // no need for memcpy since we copy straight here
+        vbd->vq.desc[1].addr = (uintptr_t)temp_buf; 
         vbd->vq.desc[1].len = chunk_size; 
         vbd->vq.desc[1].flags = VIRTQ_DESC_F_WRITE | VIRTQ_DESC_F_NEXT;
         vbd->vq.desc[1].next =  2;
@@ -360,6 +364,8 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
         restore_interrupts(pie);
         vbd->last_used++;
 
+        memcpy((char*)buf + bytes_done, (char*)temp_buf + offset, chunk_size); // copy into the buffer, with an offset of bytes_read to ensure no overlap
+
         bytes_done += chunk_size;
     }
 
@@ -376,17 +382,18 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
     if (!vbd->opened) return -EINVAL;
     if (pos >= vbd->capacity) return 0; // nothing to read/write
 
-    if (pos + bytecnt > vbd->capacity)
-    bytecnt = vbd->capacity - pos;
+    if (pos + bytecnt > vbd->capacity) bytecnt = vbd->capacity - pos;
 
     int bytes_done = 0;
+    void* temp_buf[512];
     lock_acquire(&vbd->blk_lock);
 
     while (bytes_done < bytecnt){
-        int chunk_size;
-        if ((bytecnt - bytes_done) < vbd->blksz){
-            chunk_size = bytecnt - bytes_done;
-        } else chunk_size = vbd->blksz;
+        int chunk_size = bytecnt - bytes_done;
+        int offset = (pos + bytes_done) % vbd->blksz; // where in the sector are we starting?
+        if (chunk_size > vbd->blksz){
+            chunk_size = vbd->blksz - offset; // number of bytes we still need to fill out in this sector
+        }
 
         // set up the request
         req.type = VIRTIO_BLK_T_OUT;
@@ -402,7 +409,7 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
         vbd->vq.desc[0].next = 1;
 
         //data
-        vbd->vq.desc[1].addr = (uintptr_t)((char*)buf + bytes_done); // no need for memcpy since we copy straight here
+        vbd->vq.desc[1].addr = (uintptr_t)temp_buf; // no need for memcpy since we copy straight here
         vbd->vq.desc[1].len = chunk_size; 
         vbd->vq.desc[1].flags = VIRTQ_DESC_F_NEXT;
         vbd->vq.desc[1].next = 2;
@@ -427,6 +434,7 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
         restore_interrupts(pie);
         vbd->last_used++;
 
+        memcpy((char*)buf + bytes_done, (char*)temp_buf + offset, chunk_size); // copy into the buffer, with an offset of bytes_read to ensure no overlap
         bytes_done += chunk_size;
     }
 
@@ -443,16 +451,6 @@ static int vioblk_storage_cntl(struct storage* sto, int op, void* arg) {
         case FCNTL_GETEND:
             if (!arg) return -EINVAL;
             *(unsigned long long *)arg = vbd->capacity;
-            return 0;
-
-        case FCNTL_SETEND:
-            if (!arg) return -EINVAL;
-            vbd->capacity = *(unsigned long long *)arg;
-            return 0;
-
-        case FCNTL_GETPOS:
-            if (!arg) return -EINVAL;
-            *(unsigned long long *)arg = 0;
             return 0;
 
         default:
