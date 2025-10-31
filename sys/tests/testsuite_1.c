@@ -344,7 +344,7 @@ void run_testsuite_1() {
 
     kprintf("\n!!!!!!!!!!!!\n");
 
-    retval = test_ktfs_ramdisk();
+    retval = test_simple_storage_read();
     test_output = (retval == 0) ? "test1 passed!" : "test1 failed!"; 
     kprintf("\n%s\n", test_output);
 }
