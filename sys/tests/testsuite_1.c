@@ -119,7 +119,6 @@ int test_ktfs_ramdisk(){
     }
     kprintf("uart1 opened\n");
 
-    // 这里的参数改为 "ramdisk0" - 之前是 "ramdisk"
     disk = find_storage("ramdisk0", 0);
     if (disk == NULL) {
         kprintf("find_storage failed\n");
