@@ -276,7 +276,7 @@ static int vioblk_storage_open(struct storage* sto) {
     struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
 
     if(vbd->opened)
-        return 0;
+        return -EINVAL;
 
     virtio_enable_virtq(vbd->regs, 0);
     enable_intr_source (
@@ -313,15 +313,14 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
     kprintf("bytecnt: %d\n", bytecnt);
 
     int bytes_done = 0;
-    void* temp_buf[512];
+    uint8_t temp_buf[512];
     lock_acquire(&vbd->blk_lock);
 
     while (bytes_done < bytecnt){
         int chunk_size = bytecnt - bytes_done;
         int offset = (pos + bytes_done) % vbd->blksz; // where in the sector are we starting?
-        if (chunk_size > vbd->blksz){
-            chunk_size = vbd->blksz - offset; // number of bytes we still need to fill out
-        }
+        int remaining_in_sector = vbd->blksz - offset;
+        if (chunk_size > remaining_in_sector) chunk_size = remaining_in_sector;
 
         kprintf("chunk_size: %d\n", chunk_size);
 
@@ -385,15 +384,14 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
     if (pos + bytecnt > vbd->capacity) bytecnt = vbd->capacity - pos;
 
     int bytes_done = 0;
-    void* temp_buf[512];
+    uint8_t temp_buf[512];
     lock_acquire(&vbd->blk_lock);
 
     while (bytes_done < bytecnt){
         int chunk_size = bytecnt - bytes_done;
         int offset = (pos + bytes_done) % vbd->blksz; // where in the sector are we starting?
-        if (chunk_size > vbd->blksz){
-            chunk_size = vbd->blksz - offset; // number of bytes we still need to fill out in this sector
-        }
+        int remaining_in_sector = vbd->blksz - offset;
+        if (chunk_size > remaining_in_sector) chunk_size = remaining_in_sector;
 
         // set up the request
         req.type = VIRTIO_BLK_T_OUT;
@@ -434,7 +432,7 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
         restore_interrupts(pie);
         vbd->last_used++;
 
-        memcpy((char*)buf + bytes_done, (char*)temp_buf + offset, chunk_size); // copy into the buffer, with an offset of bytes_read to ensure no overlap
+        memcpy((char*)temp_buf + offset, (char*)buf + bytes_done, chunk_size); // copy into the buffer, with an offset of bytes_read to ensure no overlap
         bytes_done += chunk_size;
     }
 
