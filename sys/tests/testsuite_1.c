@@ -264,7 +264,75 @@ int test_ktfs_ramdisk(){
 }
 
 int test_ktfs_vioblk(){
-    return -ENOTSUP;
+    struct storage* disk;
+    struct uio* ruio;
+    struct cache* cptr;
+    struct uio* termio;
+    int retval;
+
+    if (open_file(DEVMNTNAME, "vioblk0", &ruio) != 0) {
+        kprintf("open vioblk failed\n");
+        return -ENOENT;
+    }
+    kprintf("vioblk0 opened\n");
+
+    if (open_file(DEVMNTNAME, "uart1", &termio) != 0) {
+        kprintf("open uart1 failed\n");
+        return -ENOENT;
+    }
+    kprintf("uart1 opened\n");
+
+    disk = find_storage("vioblk", 0);
+    if (disk == NULL) {
+        kprintf("find_storage failed\n");
+        return -ENOENT;
+    }
+    kprintf("storage found\n");
+
+    storage_open(disk);
+    kprintf("storage opened\n");
+
+    if (create_cache(disk, &cptr) != 0) {
+        kprintf("create_cache failed\n");
+        return -EIO;
+    }
+    kprintf("cache created\n");
+
+    int err = mount_ktfs("c", cptr);
+    if (err) {
+        kprintf("mount_ktfs err %d\n", err);
+        return err;
+    }
+    kprintf("ktfs mounted at 'c'\n");
+
+    const char *file_name = "trek";
+    struct uio *uio_trek;
+    if (open_file("c", file_name, &uio_trek) != 0) {
+        kprintf("open_file failed for %s\n", file_name);
+        return -ENOENT;
+    }
+    kprintf("opened file: %s\n", file_name);
+
+    void (*entry_ptr)(void);
+    kprintf("starting elf_load\n");
+    retval = elf_load(uio_trek, &entry_ptr);
+    if (retval < 0) {
+        kprintf("elf load failed with retval %d\n", retval);
+        return retval;
+    }
+    kprintf("elf loaded successfully\n");
+
+    kprintf("spawning thread\n");
+    retval = spawn_thread("hellothr", entry_ptr, termio);
+    if (retval < 0) {
+        kprintf("spawn thread failed with retval %d\n", retval);
+        return retval;
+    }
+    kprintf("thread spawned, waiting for completion\n");
+
+    thread_join(retval);
+    kprintf("thread completed\n");
+    return 0;
 }
 
 // Add args, structs, includes, defines
@@ -274,7 +342,7 @@ void run_testsuite_1() {
 
     kprintf("\n!!!!!!!!!!!!\n");
 
-    retval = test_simple_storage_write();
+    retval = test_ktfs_vioblk();
     test_output = (retval == 0) ? "test1 passed!" : "test1 failed!"; 
     kprintf("\n%s\n", test_output);
 }
