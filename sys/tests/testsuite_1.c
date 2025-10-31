@@ -119,7 +119,7 @@ int test_ktfs_ramdisk(){
     }
     kprintf("uart1 opened\n");
 
-    disk = find_storage("ramdisk0", 0);
+    disk = find_storage("ramdisk", 0);
     if (disk == NULL) {
         kprintf("find_storage failed\n");
         return -ENOENT;
