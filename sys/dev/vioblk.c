@@ -276,7 +276,7 @@ static int vioblk_storage_open(struct storage* sto) {
     struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
 
     if(vbd->opened)
-        return -EINVAL;
+        return 0;
 
     virtio_enable_virtq(vbd->regs, 0);
     enable_intr_source (
