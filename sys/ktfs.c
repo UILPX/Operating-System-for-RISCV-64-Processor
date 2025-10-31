@@ -146,6 +146,7 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
         if(strcmp(name, curr->dentry.name) == 0){
             curr->opened = 1;
             *uioptr = &curr->base;
+            kprintf("already in list");
             return 0;
         }
         curr = curr->next;
@@ -161,6 +162,7 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
     void * block;
     int err = cache_get_block(kfs->cache, KTFS_BLKSZ * root_inode_block_pos, &block);
     if(err != 0) return err;
+    kprintf("inode open");
     struct ktfs_inode_block * inode_block = (struct ktfs_inode_block *)block;
     struct ktfs_inode root_inode = inode_block->inodes[iidx];
     cache_release_block(kfs->cache, block, 0);
@@ -174,6 +176,7 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
 
     while(1){//not sure about the range
         if(i >= num_inodes){
+            kprintf("no such file");
             return -ENOENT;
         }
         uint32_t block_num = i / KTFS_DNUM;
@@ -228,6 +231,7 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
     //get inode number,store in linked list
     //get to the newest file
     struct ktfs_file * new = kcalloc(1,sizeof(struct ktfs_file));
+    kprintf("initialize");
     if(new == NULL) return -ENOMEM;
     
     new->base.intf = &ktfs_file_intf;

@@ -235,8 +235,9 @@ int test_ktfs_ramdisk(){
 
     const char *file_name = "trek";
     struct uio *uio_trek;
-    if (open_file("c", file_name, &uio_trek) != 0) {
-        kprintf("open_file failed for %s\n", file_name);
+    err = open_file("c", file_name, &uio_trek);
+    if (err != 0) {
+        kprintf("open_file failed for %s, err %d\n", file_name, err);
         return -ENOENT;
     }
     kprintf("opened file: %s\n", file_name);
