@@ -175,7 +175,6 @@ int test_ktfs_ramdisk(){
 int test_ktfs_vioblk(){
     return -ENOTSUP;
 }
->>>>>>> 7cffa95b16fbde380eaa7175d6610c7f6edb043d
 
 // Add args, structs, includes, defines
 void run_testsuite_1() {
@@ -184,11 +183,7 @@ void run_testsuite_1() {
 
     kprintf("\n!!!!!!!!!!!!\n");
 
-<<<<<<< HEAD
-    retval = test_cache_get_and_release_block_vioblk();
-=======
-    retval = test_ktfs_ramdisk();
->>>>>>> 7cffa95b16fbde380eaa7175d6610c7f6edb043d
+    retval = test_cache_get_and_release_block();
     test_output = (retval == 0) ? "test1 passed!" : "test1 failed!"; 
     kprintf("\n%s\n", test_output);
 }
