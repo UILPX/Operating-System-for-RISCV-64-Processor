@@ -198,7 +198,6 @@ static const struct storage_intf vioblk_storage_intf = {
 void vioblk_attach(volatile struct virtio_mmio_regs* regs, int irqno) {
     virtio_featset_t enabled_features, wanted_features, needed_features;
     struct vioblk_storage* vbd;
-    struct virtio_blk_req req;
     unsigned int blksz;
     int result;
 
@@ -311,7 +310,7 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
 
     bytecnt = (bytecnt / vbd->blksz) * vbd->blksz;  // round down bytecnt 
     if (bytecnt == 0) return 0;
-    if (pos + bytecnt > vbd->capacity) bytecnt = ((vbd->capacity - pos)/vbd->blksz) * vbd->blksz;
+    if (pos + bytecnt > vbd->capacity) bytecnt = ((vbd->capacity - pos)/vbd->blksz) * vbd->blksz; // how many bytes actually fit? then round down
 
     int bytes_done = 0;
     uint8_t *temp_buf = kmalloc(vbd->blksz);
@@ -392,7 +391,6 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
     lock_acquire(&vbd->blk_lock);
 
     while (bytes_done < bytecnt){
-        int sector_idx = (pos + bytes_done) / vbd->blksz;
         int bytes_to_copy = bytecnt - bytes_done;
         int offset = (pos + bytes_done) % vbd->blksz; // where in the sector are we starting?
         int remaining_in_sector = vbd->blksz - offset;
