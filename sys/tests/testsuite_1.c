@@ -2,11 +2,11 @@
 #include "error.h"
 #include "console.h"
 #include "dev/ramdisk.h"
-#include "filesys.c"
+#include "filesys.h"
 #include "thread.h"
 #include "elf.h"
 #include "device.h"
-#include "ktfs.c"
+#include "ktfs.h"
 
 #define DEVMNTNAME "dev"
 int test_simple_ramdisk_uio_read() {
@@ -103,33 +103,73 @@ int test_ktfs_ramdisk(){
     struct cache* cptr;
     struct uio* termio;
     int retval;
+
     ramdisk_attach();
-    open_file(DEVMNTNAME, "ramdisk0", &ruio);
-    open_file(DEVMNTNAME, "uart1", &termio);
-    disk = find_storage("ramdisk", 0);
+    kprintf("ramdisk attached\n");
+
+    if (open_file(DEVMNTNAME, "ramdisk0", &ruio) != 0) {
+        kprintf("open ramdisk failed\n");
+        return -ENOENT;
+    }
+    kprintf("ramdisk0 opened\n");
+
+    if (open_file(DEVMNTNAME, "uart1", &termio) != 0) {
+        kprintf("open uart1 failed\n");
+        return -ENOENT;
+    }
+    kprintf("uart1 opened\n");
+
+    // 这里的参数改为 "ramdisk0" - 之前是 "ramdisk"
+    disk = find_storage("ramdisk0", 0);
+    if (disk == NULL) {
+        kprintf("find_storage failed\n");
+        return -ENOENT;
+    }
+    kprintf("storage found\n");
+
     storage_open(disk);
-    create_cache(disk, &cptr);
+    kprintf("storage opened\n");
+
+    if (create_cache(disk, &cptr) != 0) {
+        kprintf("create_cache failed\n");
+        return -EIO;
+    }
+    kprintf("cache created\n");
 
     int err = mount_ktfs("c", cptr);
-    if(err){kprintf("mount_ktfs err"); return err;}
+    if (err) {
+        kprintf("mount_ktfs err %d\n", err);
+        return err;
+    }
+    kprintf("ktfs mounted at 'c'\n");
 
-    char * file_name = "trek";
-    struct uio * uio_trek;
-    struct filesystem * fs = getfs("c");
-    ktfs_open(fs, file_name, &uio_trek);
+    const char *file_name = "trek";
+    struct uio *uio_trek;
+    if (open_file("c", file_name, &uio_trek) != 0) {
+        kprintf("open_file failed for %s\n", file_name);
+        return -ENOENT;
+    }
+    kprintf("opened file: %s\n", file_name);
 
-    void (*entry_ptr)(struct uio*);
+    void (*entry_ptr)(void);
+    kprintf("starting elf_load\n");
     retval = elf_load(uio_trek, &entry_ptr);
     if (retval < 0) {
         kprintf("elf load failed with retval %d\n", retval);
-        return -1;
+        return retval;
     }
+    kprintf("elf loaded successfully\n");
+
+    kprintf("spawning thread\n");
     retval = spawn_thread("hellothr", entry_ptr, termio);
     if (retval < 0) {
         kprintf("spawn thread failed with retval %d\n", retval);
-        return -1;
+        return retval;
     }
+    kprintf("thread spawned, waiting for completion\n");
+
     thread_join(retval);
+    kprintf("thread completed\n");
     return 0;
 }
 
@@ -142,7 +182,7 @@ void run_testsuite_1() {
     int retval = -EINVAL;
     char * test_output;
 
-    kprintf("!!!!!!!!!!!!\n");
+    kprintf("\n!!!!!!!!!!!!\n");
 
     retval = test_ktfs_ramdisk();
     test_output = (retval == 0) ? "test1 passed!" : "test1 failed!"; 
