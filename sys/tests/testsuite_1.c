@@ -2,10 +2,11 @@
 #include "error.h"
 #include "console.h"
 #include "dev/ramdisk.h"
-#include "filesys.h"
+#include "filesys.c"
 #include "thread.h"
 #include "elf.h"
 #include "device.h"
+#include "ktfs.c"
 
 #define DEVMNTNAME "dev"
 int test_simple_ramdisk_uio_read() {
@@ -96,6 +97,46 @@ int test_cache_get_and_release_block() {
     return 0;
 }
 
+int test_ktfs_ramdisk(){
+    struct storage* disk;
+    struct uio* ruio;
+    struct cache* cptr;
+    struct uio* termio;
+    int retval;
+    ramdisk_attach();
+    open_file(DEVMNTNAME, "ramdisk0", &ruio);
+    open_file(DEVMNTNAME, "uart1", &termio);
+    disk = find_storage("ramdisk", 0);
+    storage_open(disk);
+    create_cache(disk, &cptr);
+
+    int err = mount_ktfs("c", cptr);
+    if(err){kprintf("mount_ktfs err"); return err;}
+
+    char * file_name = "trek";
+    struct uio * uio_trek;
+    struct filesystem * fs = getfs("c");
+    ktfs_open(fs, file_name, &uio_trek);
+
+    void (*entry_ptr)(struct uio*);
+    retval = elf_load(uio_trek, &entry_ptr);
+    if (retval < 0) {
+        kprintf("elf load failed with retval %d\n", retval);
+        return -1;
+    }
+    retval = spawn_thread("hellothr", entry_ptr, termio);
+    if (retval < 0) {
+        kprintf("spawn thread failed with retval %d\n", retval);
+        return -1;
+    }
+    thread_join(retval);
+    return 0;
+}
+
+int test_ktfs_vioblk(){
+    return -ENOTSUP;
+}
+
 // Add args, structs, includes, defines
 void run_testsuite_1() {
     int retval = -EINVAL;
@@ -103,7 +144,7 @@ void run_testsuite_1() {
 
     kprintf("!!!!!!!!!!!!\n");
 
-    retval = test_elf_load_with_ramdisk_uio();
+    retval = test_ktfs_ramdisk();
     test_output = (retval == 0) ? "test1 passed!" : "test1 failed!"; 
     kprintf("\n%s\n", test_output);
 }
