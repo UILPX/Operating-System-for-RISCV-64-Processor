@@ -88,6 +88,7 @@ static const struct uio_intf ktfs_file_intf = {
 };*/
 
 static struct ktfs_superblock sb;
+static struct ktfs_fs * gkfs;
 
 /**
  * @brief Mounts the file system with associated backing cache
@@ -98,6 +99,7 @@ int mount_ktfs(const char* name, struct cache* cache) {
     // FIXME
     if(cache == NULL || name == NULL) return -EINVAL;
     struct ktfs_fs * kfs = kcalloc(1,sizeof(struct ktfs_fs));
+    gkfs = kfs;
     if(kfs == NULL)return -ENOMEM;
 
     kfs->base.open = &ktfs_open;
@@ -107,14 +109,16 @@ int mount_ktfs(const char* name, struct cache* cache) {
     kfs->cache = cache;
 
     void * block;
-    int err;
+    int err = 0;
 
     err = attach_filesystem(name, &kfs->base);
-    if(err != 0){kfree(kfs); return err;}
+    
+    if(err != 0){kprintf("err with attach filesystem\n"); kfree(kfs); return err;}
 
     //put superblock to global varible
     err = cache_get_block(kfs->cache, 0, &block);
-    if(err != 0){kfree(kfs); return err;}
+    if(err != 0){kprintf("err with cache get block\n"); kfree(kfs); return err;}
+    
     struct ktfs_superblock * superblock = (struct ktfs_superblock *)block;
     sb = *superblock;
     cache_release_block(kfs->cache, block, 0);
@@ -133,7 +137,8 @@ int mount_ktfs(const char* name, struct cache* cache) {
 int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
     if(fs == NULL || name == NULL || uioptr == NULL) return -EINVAL;
     if (strcmp(name, "/") == 0) return -ENOTSUP;
-    struct ktfs_fs * kfs = (struct ktfs_fs *)fs;
+    //struct ktfs_fs * kfs = (struct ktfs_fs *)fs; //for direct fs pointer
+    struct ktfs_fs * kfs = gkfs;
 
     //check if already in list
     struct ktfs_file * curr = kfs->files;
