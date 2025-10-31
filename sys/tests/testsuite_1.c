@@ -9,6 +9,97 @@
 #include "ktfs.h"
 
 #define DEVMNTNAME "dev"
+
+int test_find_storage() {
+    struct storage* hd;
+    hd = find_storage("vioblk", 0);
+    if (hd == NULL) {
+        kprintf("Storage device not found\n");
+        return -1;
+    } else {
+        kprintf("Storage device found\n");
+    }
+    return 0;
+}
+
+int test_simple_storage_read() {
+    struct storage* hd;
+    int retval;
+    hd = find_storage("vioblk", 0);
+    if (hd == NULL) {
+        kprintf("Storage device not found\n");
+        return -1;
+    } else {
+        kprintf("Storage device found\n");
+    }
+
+    retval = storage_open(hd);
+    if (retval != 0) {
+        kprintf("failed to open storage\n");
+        return -1;
+    } else {
+        kprintf("opened storage\n");
+    }
+
+    char buf[512];
+
+    retval = storage_fetch(hd, 0, buf, 512);
+    if (retval != 512) {
+        kprintf("failed to fetch from storage\n");
+        return -1;
+    } else {
+        kprintf("fetched from storage %d bytes\n", retval);
+    }
+    for (int i = 0; i < 512; ++i) {
+        kprintf("buf[%d] = %x\n", i, buf[i]);
+    }
+    return 0;
+}
+
+int test_simple_storage_write() {
+    struct storage* hd;
+    int retval;
+    hd = find_storage("vioblk", 0);
+    if (hd == NULL) {
+        kprintf("Storage device not found\n");
+        return -1;
+    } else {
+        kprintf("Storage device found\n");
+    }
+
+    retval = storage_open(hd);
+    if (retval != 0) {
+        kprintf("failed to open storage\n");
+        return -1;
+    } else {
+        kprintf("opened storage\n");
+    }
+
+    char wdata[512];
+    for (int i = 0; i < 512; ++i) {
+        wdata[i] = 511 - i;
+    }
+
+    retval = storage_store(hd, 0, wdata, 512);
+    if (retval != 512 ) {
+        kprintf("failed to write to storage\n");
+        return -1;
+    }
+
+    char rdata[512];
+
+    retval = storage_fetch(hd, 0, rdata, 512);
+    if (retval != 512) {
+        kprintf("failed to fetch from storage\n");
+    } else {
+        kprintf("fetched from storage %d bytes\n", retval);
+    }
+    for (int i = 0; i < 512; ++i) {
+        kprintf("rdata[%d] = %d\n", i, rdata[i]);
+    }
+    return 0;
+}
+
 int test_simple_ramdisk_uio_read() {
     struct uio* ruio;
     ramdisk_attach();
@@ -183,7 +274,7 @@ void run_testsuite_1() {
 
     kprintf("\n!!!!!!!!!!!!\n");
 
-    retval = test_cache_get_and_release_block();
+    retval = test_simple_storage_write();
     test_output = (retval == 0) ? "test1 passed!" : "test1 failed!"; 
     kprintf("\n%s\n", test_output);
 }

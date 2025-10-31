@@ -259,7 +259,7 @@ void vioblk_attach(volatile struct virtio_mmio_regs* regs, int irqno) {
 
     condition_init(&vbd->data_ready, "vioblk.used");
 
-    virtio_attach_virtq (regs, 0, 1, (uintptr_t)vbd->vq.desc, 
+    virtio_attach_virtq (regs, 0, 3, (uintptr_t)vbd->vq.desc, 
         (uintptr_t)vbd->vq.used, (uintptr_t)vbd->vq.avail); // attach avail & used
 
     regs->status |= VIRTIO_STAT_DRIVER_OK; //set the driver to OK
@@ -276,7 +276,7 @@ static int vioblk_storage_open(struct storage* sto) {
     struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
 
     if(vbd->opened)
-        return -EBUSY;
+        return 0;
 
     virtio_enable_virtq(vbd->regs, 0);
     enable_intr_source (
