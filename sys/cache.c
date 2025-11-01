@@ -105,7 +105,7 @@ int cache_get_block(struct cache* cache, unsigned long long pos, void** pptr) {
         for(int i = 0; i < CACHE_NBLKS; i++){
             if((cache->block_table[i]->used != 0) && (cache->block_table[i]->back_pos == pos)){
                 // cache hit
-                kprintf("cache hit\n");
+
                 // acquireing lock for this block                                                                      lock release at cache_release_block
                 lock_acquire(&cache->block_table[i]->block_lock);
 
@@ -127,7 +127,7 @@ int cache_get_block(struct cache* cache, unsigned long long pos, void** pptr) {
             blkptr = NULL;
             for(int i = 0; i < CACHE_NBLKS; i++){
             // iterate through blocks not using by other thread
-                if(cache->block_table[i]->block_lock.cnt == 0 && cache->block_table[i]->hit_count != 0){
+                if(cache->block_table[i]->block_lock.cnt == 0){
                     if(blkptr == NULL || cache->block_table[i]->hit_count < min_hit){
                         min_hit = cache->block_table[i]->hit_count;
                         blkptr = cache->block_table[i];
@@ -147,14 +147,13 @@ int cache_get_block(struct cache* cache, unsigned long long pos, void** pptr) {
         // find an empty block
         for(int i = 0; i < CACHE_NBLKS; i++){
             if(cache->block_table[i]->used == 0){
-                blkptr = (struct cache_block *)cache->block_table[i];
+                blkptr = cache->block_table[i];
                 break;
             }
         }
     }
 
     // Read from disk to cache
-    //long check = cache->back_device->intf->fetch(cache->back_device, pos, (void *)blkptr->data, CACHE_BLKSZ);
     long check = storage_fetch(cache->back_device, pos, (void *)blkptr->data, CACHE_BLKSZ);
     if(check != CACHE_BLKSZ) return -EIO;
     // acquireing lock for this block                                                                      lock release at cache_release_block
@@ -267,7 +266,6 @@ int cache_restore_block(struct cache* cache, void* pblk) {
         return 0;
     }
 
-    //long check = cache->back_device->intf->store(cache->back_device, blkptr->back_pos, blkptr->data, CACHE_BLKSZ);
     long check = storage_store(cache->back_device, blkptr->back_pos, blkptr->data, CACHE_BLKSZ);
     blkptr->back_pos = 0;
     if(check != CACHE_BLKSZ) return -EINVAL;
