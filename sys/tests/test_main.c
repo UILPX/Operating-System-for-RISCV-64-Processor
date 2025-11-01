@@ -49,11 +49,11 @@ void main(void) {
 
     attach_devices();
 
-    //ramdisk_attach();
+    ramdisk_attach();
 
     enable_interrupts();
 
-    //mount_cdrive();
+    mount_cdrive();
 
     // Run the testsuite
     run_testsuite_1();

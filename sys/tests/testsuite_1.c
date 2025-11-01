@@ -7,6 +7,7 @@
 #include "elf.h"
 #include "device.h"
 #include "ktfs.h"
+#include "cache.h"
 
 #define DEVMNTNAME "dev"
 
@@ -33,6 +34,7 @@ int test_simple_storage_read() {
         kprintf("Storage device found\n");
     }
 
+    /*
     retval = storage_open(hd);
     if (retval != 0) {
         kprintf("failed to open storage\n");
@@ -40,6 +42,7 @@ int test_simple_storage_read() {
     } else {
         kprintf("opened storage\n");
     }
+    */
 
     char buf[512];
 
@@ -51,8 +54,10 @@ int test_simple_storage_read() {
         kprintf("fetched from storage %d bytes\n", retval);
     }
     for (int i = 0; i < 512; ++i) {
-        kprintf("buf[%d] = %x\n", i, buf[i]);
+        //kprintf("buf[%d] = %x\n", i, buf[i]);
+        kprintf("%c", buf[i]);
     }
+
     return 0;
 }
 
@@ -178,21 +183,39 @@ int test_cache_get_and_release_block() {
     storage_open(disk);
     create_cache(disk, &cptr);
     char* buf;
-    int check = cache_get_block(cptr, 0, &buf);
+    for(int i = 0; i < 64; i++){
+        int check = cache_get_block(cptr, i*512, &buf);
+        if(check != 0){
+            kprintf("get block faild: %d",check);
+            return -1;
+        }
+        for (int i = 0; i < 512; ++i) {
+            //kprintf("buf[%d] = %c\n", i, buf[i]);
+            //kprintf("%c", buf[i]);
+        }
+        cache_release_block(cptr, buf, 0);
+    }
+
+    int check = cache_get_block(cptr, 65*512, &buf);
     if(check != 0){
-        kprintf("%d",check);
+        kprintf("get block faild: %d",check);
         return -1;
     }
-    for (int i = 0; i < 512; ++i) {
-        //kprintf("buf[%d] = %c\n", i, buf[i]);
-        kprintf("%c", buf[i]);
-    }
+
     cache_release_block(cptr, buf, 0);
-    cache_flush(cptr);
+
+    cache_display(cptr);
+
+    check = cache_flush(cptr);
+    if(check != 0){
+        kprintf("flush failed: %d",check);
+        return -1;
+    }
+    
     return 0;
 }
 
-int test_ktfs_treck(){
+int test_ktfs_elf(const char* file_name){
     struct storage* disk;
     struct uio* ruio;
     struct cache* cptr;
@@ -201,7 +224,6 @@ int test_ktfs_treck(){
 
     open_file(DEVMNTNAME, "uart1", &termio);
 
-    const char *file_name = "trek";
     struct uio *uio_trek;
     int err = open_file("c", file_name, &uio_trek);
     if (err != 0) {
@@ -251,25 +273,28 @@ int test_ktfs_long_file(){
     kprintf("opened file: %s\n", file_name);
 
     char buf[512];
-    int offset = 0;
-    while(1){
+    unsigned long offset = 0*512;
+    unsigned long end;
+    uio_cntl(file_uio, FCNTL_GETEND, &end);
+    kprintf("%d\n", end);
+    for(int i = 0; i < (end/512); i++){
+        offset = i * 512;
+        check = uio_cntl(file_uio, FCNTL_SETPOS, &offset);
+        if(check < 0) return -EIO;
         check = uio_read(file_uio, buf, 512);
         if(check < 0) return -EIO;
 
-        for (int i = 0; i < 512; ++i) {
-            kprintf("%c", buf[i]);
-        }
-        if(check < 512) break;
+        kprintf("%c",buf[0]);
 
-        offset += 512;
-        check = uio_cntl(file_uio, FCNTL_SETPOS, &offset);
-        if(check < 0) return -EIO;
+        if(i% 32 == 31) kprintf("\n");
+
+        if(check < 512) break;
     }
 
     return 0;
 }
 
-// ./mkfs_ktfs ../sys/ktfs.raw 8M 16 ../usr/bin/hello ../usr/games/trek ../sys/tests/longfile.txt
+// ./mkfs_ktfs ../sys/ktfs.raw 8M 16 ../sys/tests/trash_file_1.txt ../sys/tests/trash_file_2.txt ../sys/tests/trash_file_3.txt ../usr/bin/hello ../sys/tests/longfile.txt ../usr/games/trek 
 
 // Add args, structs, includes, defines
 void run_testsuite_1() {
@@ -277,8 +302,9 @@ void run_testsuite_1() {
     char * test_output;
 
     kprintf("\n!!!!!!!!!!!!\n");
-
-    retval = test_ktfs_long_file();
+    
+    //retval = test_ktfs_elf("trek");
+    retval = test_simple_storage_read();
     test_output = (retval == 0) ? "test1 passed!" : "test1 failed!"; 
     kprintf("\n%s\n", test_output);
 }
