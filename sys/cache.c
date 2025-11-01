@@ -255,20 +255,17 @@ int cache_restore_block(struct cache* cache, void* pblk) {
     if(blkptr->block_lock.cnt != 0){
         return -EBUSY;      // trying to restore a block is in using
     }
+    
+    if(blkptr->dirty == 1){
+        long check = storage_store(cache->back_device, blkptr->back_pos, blkptr->data, CACHE_BLKSZ);
+        if(check != CACHE_BLKSZ) return -EINVAL;
+    }
 
     blkptr->hit_count = 0;
     blkptr->used = 0;
+    blkptr->back_pos = 0;
     blkptr->dirty = 0;
     cache->used_count -= 1;
-
-    if(blkptr->dirty == 0){
-        blkptr->back_pos = 0;
-        return 0;
-    }
-
-    long check = storage_store(cache->back_device, blkptr->back_pos, blkptr->data, CACHE_BLKSZ);
-    blkptr->back_pos = 0;
-    if(check != CACHE_BLKSZ) return -EINVAL;
 
     return 0;
 }
