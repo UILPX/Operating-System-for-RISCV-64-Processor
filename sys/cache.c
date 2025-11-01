@@ -29,8 +29,6 @@
 // INTERNAL TYPE DEFINITIONS
 //
 
-#define CACHESIZE 64    // cache can contain 64 blocks
-
 struct d_block{
     uint8_t data[CACHE_BLKSZ];
 };
@@ -45,7 +43,7 @@ struct cache_block{
 };
 
 struct cache{
-    struct cache_block* block_table[CACHESIZE];
+    struct cache_block* block_table[CACHE_NBLKS];
     struct storage* back_device;
     int used_count;                 // count how many blocks are in use
     struct condition all_block_using;       // condition that all the block is in use and miss cache needs to wait
@@ -70,7 +68,7 @@ int create_cache(struct storage* disk, struct cache** cptr) {
     (*cptr)->back_device = disk;
 
     // reset all the assets of every block
-    for(int i = 0; i < CACHESIZE; i++){
+    for(int i = 0; i < CACHE_NBLKS; i++){
         (*cptr)->block_table[i] = kcalloc(1, sizeof(struct cache_block));
         (*cptr)->block_table[i]->data = kcalloc(1, sizeof(struct d_block));
         (*cptr)->block_table[i]->back_pos = 0;
@@ -104,10 +102,10 @@ int cache_get_block(struct cache* cache, unsigned long long pos, void** pptr) {
 
     // find for hit
     if(cache->used_count != 0){
-        for(int i = 0; i < CACHESIZE; i++){
+        for(int i = 0; i < CACHE_NBLKS; i++){
             if((cache->block_table[i]->used != 0) && (cache->block_table[i]->back_pos == pos)){
                 // cache hit
-
+                kprintf("cache hit\n");
                 // acquireing lock for this block                                                                      lock release at cache_release_block
                 lock_acquire(&cache->block_table[i]->block_lock);
 
@@ -121,15 +119,15 @@ int cache_get_block(struct cache* cache, unsigned long long pos, void** pptr) {
     // cache miss
     struct cache_block * blkptr = NULL;
     // check if the cache has free space
-    if(cache->used_count == CACHESIZE){
+    if(cache->used_count == CACHE_NBLKS){
         // find the least hit block
         int min_hit;
         while(blkptr == NULL){
             min_hit = -1;
             blkptr = NULL;
-            for(int i = 0; i < CACHESIZE; i++){
+            for(int i = 0; i < CACHE_NBLKS; i++){
             // iterate through blocks not using by other thread
-                if(cache->block_table[i]->block_lock.cnt == 0){
+                if(cache->block_table[i]->block_lock.cnt == 0 && cache->block_table[i]->hit_count != 0){
                     if(blkptr == NULL || cache->block_table[i]->hit_count < min_hit){
                         min_hit = cache->block_table[i]->hit_count;
                         blkptr = cache->block_table[i];
@@ -146,8 +144,8 @@ int cache_get_block(struct cache* cache, unsigned long long pos, void** pptr) {
         if(check != 0) return check;
     }
     else{
-        // find a free block
-        for(int i = 0; i < CACHESIZE; i++){
+        // find an empty block
+        for(int i = 0; i < CACHE_NBLKS; i++){
             if(cache->block_table[i]->used == 0){
                 blkptr = (struct cache_block *)cache->block_table[i];
                 break;
@@ -187,7 +185,7 @@ void cache_release_block(struct cache* cache, void* pblk, int dirty) {
     if(pblk == NULL) return;
 
     struct cache_block* blkptr = NULL;
-    for(int i = 0; i < CACHESIZE; i++){
+    for(int i = 0; i < CACHE_NBLKS; i++){
         blkptr = cache->block_table[i];
         if(blkptr->used == 1 && blkptr->data == pblk) break;
     }
@@ -195,14 +193,17 @@ void cache_release_block(struct cache* cache, void* pblk, int dirty) {
     // block not found
     if(blkptr->data != pblk) return;
 
-    // release the lock
-    if(blkptr->block_lock.cnt != 0){
-        // some thread is waiting for this block to be released
-        lock_release(&blkptr->block_lock);
+    int wait_check = 0;
+    if(blkptr->block_lock.release.wait_list.head != NULL){
+        // some thread is waiting for this block as well
+        wait_check = 1;
     }
-    else{
+    
+    // release the lock
+    lock_release(&blkptr->block_lock);
+    if(wait_check == 0){
         // no body is waiting for this block to be release, so who ever wait for a free block in 
-        // cache could use this block
+        // cache could use this block to place new block
         condition_broadcast(&cache->all_block_using);
     }
     blkptr->dirty = dirty;
@@ -221,7 +222,14 @@ int cache_flush(struct cache* cache) {
         return 0;
     }
 
-    for(int i = 0; i < CACHESIZE; i++){
+    //chech if any block has not release, if so, return invalid
+    for(int i = 0; i < CACHE_NBLKS; i++){
+        if(cache->block_table[i]->used != 0){
+            if(cache->block_table[i]->block_lock.cnt != 0) return -EINVAL;
+        }
+    }
+
+    for(int i = 0; i < CACHE_NBLKS; i++){
         if(cache->block_table[i]->used != 0){
             int check = cache_restore_block(cache, (void *)cache->block_table[i]);
             if(check != 0) return check;
@@ -265,4 +273,20 @@ int cache_restore_block(struct cache* cache, void* pblk) {
     if(check != CACHE_BLKSZ) return -EINVAL;
 
     return 0;
+}
+
+// display the status of the cache
+void cache_display(struct cache* cache){
+    kprintf("------------------------------------------------------\n");
+    for(int i = 0; i < CACHE_NBLKS; i++){
+        kprintf("Block %d\n", i);
+        kprintf("POS: %d\n", cache->block_table[i]->back_pos/512);
+        kprintf("USE: %d\n", cache->block_table[i]->used);
+        kprintf("HIT: %d\n", cache->block_table[i]->hit_count);
+        kprintf("ACQ: %d\n", cache->block_table[i]->block_lock.cnt);
+        int wait_check = cache->block_table[i]->block_lock.release.wait_list.head != NULL;
+        kprintf("WAIT: %d\n\n", wait_check);
+    }
+    kprintf("Total Used: %d\n", cache->used_count);
+    kprintf("------------------------------------------------------\n");
 }

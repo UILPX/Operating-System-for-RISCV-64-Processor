@@ -18,5 +18,6 @@ extern int cache_get_block(struct cache* cache, unsigned long long pos, void** p
 extern void cache_release_block(struct cache* cache, void* pblk, int dirty);
 extern int cache_flush(struct cache* cache);
 int cache_restore_block(struct cache* cache, void* pblk);
+void cache_display(struct cache* cache);
 
 #endif  // _CACHE_H_

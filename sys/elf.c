@@ -151,7 +151,7 @@ int elf_load(struct uio* uio, void (**eptr)(void)) {
     readcheck = uio_read(uio, &elf_header, sizeof(struct elf64_ehdr));
     // header is not long enough, invalid file
     if(readcheck != sizeof(struct elf64_ehdr)) return -EIO;
-    //if(readcheck != elf_header.e_ehsize) return -EINVAL;
+    if(elf_header.e_ehsize != sizeof(struct elf64_ehdr)) return -EIO;
 
     // check e_ident
     // check MAG
@@ -166,9 +166,18 @@ int elf_load(struct uio* uio, void (**eptr)(void)) {
     if(elf_header.e_ident[EI_DATA] != ELFDATA2LSB) return -EINVAL;
     // check version
     if(elf_header.e_ident[EI_VERSION] != EV_CURRENT) return -EINVAL;
+    // check OS and ABI
+    if(elf_header.e_ident[EI_OSABI] > 1) return -EINVAL;
+    // check ABI version to be 0
+    if(elf_header.e_ident[EI_ABIVERSION] != 0) return -EINVAL;
+    // check if paddings are 0
+    for(int i = EI_PAD; i < 16; i++){
+        if(elf_header.e_ident[i] != 0) return -EINVAL;
+    }
 
     // check if e_type is in range
-    if(elf_header.e_type != ET_EXEC) return -EINVAL;
+    if(elf_header.e_type == ET_NONE) return -EINVAL;
+    if(elf_header.e_type == ET_CORE) return -EINVAL;
 
     // check e_machine
     if(elf_header.e_machine != EM_RISCV) return -EINVAL;
@@ -180,12 +189,14 @@ int elf_load(struct uio* uio, void (**eptr)(void)) {
     *eptr = (void (*)(void))elf_header.e_entry;
 
     // e_phoff: programer header table offset
+    if(elf_header.e_phoff == 0) return 0;
     // e_shoff: section header table offset
 
     // e_flags don't need to be checked
     // e_ehsize: elf header size
 
     // e_phentsize: program header size in byte
+    if(elf_header.e_phentsize != sizeof(struct elf64_phdr)) return -EINVAL;
     // e_phnum: # of program header
 
     // e_shentsize: section header size in byte
@@ -209,6 +220,7 @@ int elf_load(struct uio* uio, void (**eptr)(void)) {
         // check the type of the program, only load program with type PT_LOAD
         // if it's not load type, we skip it
         if(program_header.p_type != PT_LOAD) continue;
+        // we won't bother about flags now
         // check if the file is empty
         if(program_header.p_filesz == 0) continue;
         // check if the file size is <= memory size
@@ -218,10 +230,9 @@ int elf_load(struct uio* uio, void (**eptr)(void)) {
         if(program_header.p_vaddr < LOAD_START) continue;
         if(program_header.p_vaddr + program_header.p_memsz > LOAD_END) continue;
 
-        // we won't bother about flags now
-
         // check p_align
         if(program_header.p_align != 0 && program_header.p_align != 1){
+            if(program_header.p_align <= 0) continue;
             if(program_header.p_vaddr % program_header.p_align != program_header.p_offset % program_header.p_align)
                 continue;
         }
