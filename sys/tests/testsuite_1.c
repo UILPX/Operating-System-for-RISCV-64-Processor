@@ -205,7 +205,7 @@ int test_cache_get_and_release_block() {
 
         cache_release_block(cptr, buf, 0);
     }
-    cache_display(cptr, 0, 10);
+    //cache_display(cptr, 0, 10);
 
     check = cache_get_block(cptr, 4*512, &buf);
     if(check != 0){
@@ -214,7 +214,7 @@ int test_cache_get_and_release_block() {
     }
 
     cache_release_block(cptr, buf, 0);
-    cache_display(cptr, 0, 10);
+    //cache_display(cptr, 0, 10);
 
     check = cache_flush(cptr);
     if(check != 0){
@@ -325,8 +325,8 @@ void run_testsuite_1() {
 
     kprintf("\n!!!!!!!!!!!!\n");
     
-    //retval = test_ktfs_elf("trek");
-    retval = test_ktfs_long_file();
+    retval = test_ktfs_elf("trek");
+    //retval = test_ktfs_long_file();
     test_output = (retval == 0) ? "test1 passed!" : "test1 failed!"; 
     kprintf("\n%s\n", test_output);
 }
