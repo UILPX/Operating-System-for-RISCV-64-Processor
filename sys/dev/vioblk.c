@@ -278,6 +278,7 @@ static int vioblk_storage_open(struct storage* sto) {
         return -EINVAL;
 
     virtio_enable_virtq(vbd->regs, 0);
+    vbd->last_used = vbd->vq.used->idx;
     enable_intr_source (
         vbd->irqno,
         VIOBLK_INTR_PRIO,
@@ -304,13 +305,15 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
     // FIXME
     struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
     struct virtio_blk_req req;
-    if (!sto || !buf) return -EINVAL;
-    if (!vbd->opened) return -EINVAL;
-    if (pos >= vbd->capacity) return 0; // nothing to read/write
+    if (!sto || !buf || !vbd->opened) return -EINVAL;
+    if ((pos >= vbd->capacity) || (pos % vbd->blksz != 0)) return 0; // nothing to read/write
 
     bytecnt = (bytecnt / vbd->blksz) * vbd->blksz;  // round down bytecnt 
     if (bytecnt == 0) return 0;
-    if (pos + bytecnt > vbd->capacity) bytecnt = ((vbd->capacity - pos)/vbd->blksz) * vbd->blksz; // how many bytes actually fit? then round down
+    if (pos + bytecnt > vbd->capacity) {
+        bytecnt = ((vbd->capacity - pos)/vbd->blksz) * vbd->blksz; // how many bytes actually fit? then round down
+        if (bytecnt == 0) return 0;
+    }
 
     int bytes_done = 0;
     uint8_t *temp_buf = kmalloc(vbd->blksz);
@@ -322,6 +325,8 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
         int offset = (pos + bytes_done) % vbd->blksz; // where in the sector are we starting?
         int remaining_in_sector = vbd->blksz - offset;
         if (bytes_to_copy > remaining_in_sector) bytes_to_copy = remaining_in_sector;
+
+        memset(temp_buf, 0, vbd->blksz); 
 
         // set up the request
         req.type = VIRTIO_BLK_T_IN;
@@ -377,14 +382,16 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
     // FIXME
     struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
     struct virtio_blk_req req;
-    if (!sto || !buf) return -EINVAL;
-    if (!vbd->opened) return -EINVAL;
-    if (pos >= vbd->capacity) return 0; // nothing to read/write
+        if (!sto || !buf || !vbd->opened) return -EINVAL;
+    if ((pos >= vbd->capacity) || (pos % vbd->blksz != 0)) return 0; // nothing to read/write
 
     bytecnt = (bytecnt / vbd->blksz) * vbd->blksz;  // round down bytecnt 
     if (bytecnt == 0) return 0;
-    if (pos + bytecnt > vbd->capacity) bytecnt = ((vbd->capacity - pos)/vbd->blksz) * vbd->blksz;
-
+    if (pos + bytecnt > vbd->capacity) {
+        bytecnt = ((vbd->capacity - pos)/vbd->blksz) * vbd->blksz; // how many bytes actually fit? then round down
+        if (bytecnt == 0) return 0;
+    }
+    
     int bytes_done = 0;
     uint8_t *temp_buf = kmalloc(vbd->blksz);
     if (!temp_buf) return -ENOMEM;
@@ -396,6 +403,7 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
         int remaining_in_sector = vbd->blksz - offset;
         if (bytes_to_copy > remaining_in_sector) bytes_to_copy = remaining_in_sector;
 
+        memset(temp_buf, 0, vbd->blksz); 
         memcpy(temp_buf + offset, (char*)buf + bytes_done, bytes_to_copy); // copy into the buffer, with an offset of bytes_read to ensure no overlap
 
         // set up the request
@@ -471,6 +479,7 @@ static void vioblk_isr(int irqno, void* aux) {
     uint32_t intr_status = vbd->regs->interrupt_status;
     if (intr_status != 0){
         vbd->regs->interrupt_ack = intr_status;
+        __sync_synchronize();
         condition_broadcast(&vbd->data_ready);
     }
 
