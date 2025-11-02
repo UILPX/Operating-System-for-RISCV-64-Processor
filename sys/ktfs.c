@@ -202,7 +202,7 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
         int indirectnum = KTFS_INDIRECT;
         signed long long indirectsqare = (signed long long)indirectnum * indirectnum;
         
-        kprintf("bnum %d, bidx %d\n", block_num, block_idx);
+        //kprintf("bnum %d, bidx %d\n", block_num, block_idx);
         //read dentry
         if(block_num < KTFS_NUM_DIRECT_DATA_BLOCKS){//dentries in direct blocks
             err = cache_get_block(kfs->cache, 
@@ -210,7 +210,7 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
             if(err != 0) return err;
             struct ktfs_dentry_block * dentry_block = (struct ktfs_dentry_block *)block;
             dentry = dentry_block->dentries[block_idx];
-            kprintf("dentry inode %d, name %s\n",dentry_block->dentries[block_idx].inode, dentry_block->dentries[block_idx].name);
+            //kprintf("dentry inode %d, name %s\n",dentry_block->dentries[block_idx].inode, dentry_block->dentries[block_idx].name);
             cache_release_block(kfs->cache, block, 0);
         }else if(block_num < KTFS_NUM_DIRECT_DATA_BLOCKS + KTFS_INDIRECT){//indirect blocks
             err = cache_get_block(kfs->cache, 
@@ -247,8 +247,8 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
             cache_release_block(kfs->cache, indirect, 0);
             cache_release_block(kfs->cache, block, 0);
         }
-        kprintf("inode num %d, name %s\n", dentry.inode, dentry.name);
-        kprintf("compare %s with %s\n", dentry.name, name);
+        //kprintf("inode num %d, name %s\n", dentry.inode, dentry.name);
+        //kprintf("compare %s with %s\n", dentry.name, name);
         if(strcmp(dentry.name, name) == 0) break;
         i++;
     }
