@@ -271,14 +271,17 @@ int cache_restore_block(struct cache* cache, void* pblk) {
 }
 
 // display the status of the cache
-void cache_display(struct cache* cache){
+void cache_display(struct cache* cache, int start, int end){
+    if(start > CACHE_NBLKS) start = 0;
+    if(end > CACHE_NBLKS) end = CACHE_NBLKS;
     kprintf("------------------------------------------------------\n");
-    for(int i = 0; i < CACHE_NBLKS; i++){
+    for(int i = start; i < end; i++){
         kprintf("Block %d\n", i);
-        kprintf("POS: %d\n", cache->block_table[i]->back_pos/512);
-        kprintf("USE: %d\n", cache->block_table[i]->used);
+        kprintf("POS: %d\t", cache->block_table[i]->back_pos/512);
+        kprintf("USE: %d\t", cache->block_table[i]->used);
         kprintf("HIT: %d\n", cache->block_table[i]->hit_count);
-        kprintf("ACQ: %d\n", cache->block_table[i]->block_lock.cnt);
+        kprintf("ACQ: %d\t", cache->block_table[i]->block_lock.cnt);
+        kprintf("DIRT: %d\t", cache->block_table[i]->dirty);
         int wait_check = cache->block_table[i]->block_lock.release.wait_list.head != NULL;
         kprintf("WAIT: %d\n\n", wait_check);
     }
