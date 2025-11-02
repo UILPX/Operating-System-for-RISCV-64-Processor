@@ -438,7 +438,8 @@ long ktfs_fetch(struct uio* uio, void* buf, unsigned long len) {
         if(bytes_read > len || bytes_read + file->pos > file->size){
         //if(bytes_read > len){
             kprintf("read logic wrong read more than need\n");
-            return bytes_read;
+            cache_release_block(kfs->cache, db, 0);
+            break;
         }
         cache_release_block(kfs->cache, db, 0);
     }
