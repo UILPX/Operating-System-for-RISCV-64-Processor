@@ -255,13 +255,13 @@ int test_ktfs_elf(const char* file_name){
 }
 
 int test_ktfs_long_file(){
-    struct storage* disk;
     struct uio* ruio;
     struct cache* cptr;
     struct uio* termio;
     int retval;
 
     open_file(DEVMNTNAME, "uart1", &termio);
+    open_file(DEVMNTNAME, "ramdisk0", &ruio);
     
     const char *file_name = "longfile.txt";
     struct uio *file_uio;
@@ -272,23 +272,31 @@ int test_ktfs_long_file(){
     }
     kprintf("opened file: %s\n", file_name);
 
-    char buf[512];
+    char file_buf[512];
+    char ram_buf[512];
     unsigned long offset = 0*512;
-    unsigned long end;
+    uint32_t end;
     uio_cntl(file_uio, FCNTL_GETEND, &end);
-    kprintf("%d\n", end);
-    for(int i = 0; i < (end/512); i++){
+    end /= 512;
+    //kprintf("%ld\n", end);
+    for(int i = 0; i < end; i++){
         offset = i * 512;
         check = uio_cntl(file_uio, FCNTL_SETPOS, &offset);
         if(check < 0) return -EIO;
-        check = uio_read(file_uio, buf, 512);
+        check = uio_read(file_uio, file_buf, 512);
         if(check < 0) return -EIO;
 
-        kprintf("%c",buf[0]);
+        check = uio_cntl(ruio, FCNTL_SETPOS, &offset);
+        if(check < 0) return -EIO;
+        check = uio_read(ruio, ram_buf, 512);
+        if(check < 0) return -EIO;
 
-        if(i% 32 == 31) kprintf("\n");
-
-        if(check < 512) break;
+        for(int j = 0; j < 512; j ++){
+            if(file_buf[j] != ram_buf[j]){
+                kprintf("fail at block %d", i);
+                return -1;
+            }
+        }
     }
 
     return 0;
@@ -304,7 +312,7 @@ void run_testsuite_1() {
     kprintf("\n!!!!!!!!!!!!\n");
     
     //retval = test_ktfs_elf("trek");
-    retval = test_simple_storage_read();
+    retval = test_ktfs_long_file();
     test_output = (retval == 0) ? "test1 passed!" : "test1 failed!"; 
     kprintf("\n%s\n", test_output);
 }
