@@ -243,11 +243,12 @@ void vioblk_attach(volatile struct virtio_mmio_regs* regs, int irqno) {
     // FIXME
     regs->status |= VIRTIO_STAT_FEATURES_OK;
 
+    // set up all values
     vbd = kcalloc(1, sizeof(struct vioblk_storage));
     vbd->regs = regs;
     vbd->irqno = irqno;
     vbd->opened = 0;
-    vbd->vq.desc = kcalloc(3, sizeof(struct virtq_desc));
+    vbd->vq.desc = kcalloc(3, sizeof(struct virtq_desc)); // chain 3 descriptors
     vbd->vq.avail = kcalloc(1, VIRTQ_AVAIL_SIZE(3));
     vbd->vq.used = kcalloc(1, VIRTQ_USED_SIZE(3));
     vbd->last_used = 0;
@@ -255,7 +256,6 @@ void vioblk_attach(volatile struct virtio_mmio_regs* regs, int irqno) {
     vbd->capacity = ((unsigned long long)regs->config.blk.capacity) * blksz;
 
     lock_init(&vbd->blk_lock);
-
     condition_init(&vbd->data_ready, "vioblk.used");
 
     virtio_attach_virtq (regs, 0, 3, (uintptr_t)vbd->vq.desc, 
@@ -382,7 +382,7 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
     // FIXME
     struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
     struct virtio_blk_req req;
-        if (!sto || !buf || !vbd->opened) return -EINVAL;
+    if (!sto || !buf || !vbd->opened) return -EINVAL;
     if ((pos >= vbd->capacity) || (pos % vbd->blksz != 0)) return 0; // nothing to read/write
 
     bytecnt = (bytecnt / vbd->blksz) * vbd->blksz;  // round down bytecnt 
