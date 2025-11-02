@@ -377,10 +377,10 @@ long ktfs_fetch(struct uio* uio, void* buf, unsigned long len) {
 
     for(uint32_t i = block_start; i <= blocks_needed; i++){
         uint32_t block_num;
+
         //kprintf("read %d block of the file\n",i);
         if(i < KTFS_NUM_DIRECT_DATA_BLOCKS){
             block_num = (inode.block[i]);
-            
         }else if(i < KTFS_NUM_DIRECT_DATA_BLOCKS + KTFS_INDIRECT){
             //indirect block logic
             err = cache_get_block(kfs->cache, 
@@ -435,7 +435,7 @@ long ktfs_fetch(struct uio* uio, void* buf, unsigned long len) {
             //kprintf("memcpy success %d block\n", i);
             bytes_read += copy_size;
         }
-        if(bytes_read > len){
+        if(bytes_read > len || bytes_read + file->pos > file->size){
             kprintf("read logic wrong read more than need\n");
             return bytes_read;
         }
