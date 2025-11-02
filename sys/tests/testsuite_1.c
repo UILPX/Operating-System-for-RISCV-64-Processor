@@ -9,7 +9,10 @@
 #include "ktfs.h"
 #include "cache.h"
 
+#define CMNTNAME "c"
 #define DEVMNTNAME "dev"
+#define CDEVNAME "vioblk"
+#define CDEVINST 0
 
 int test_find_storage() {
     struct storage* hd;
@@ -178,33 +181,40 @@ int test_elf_load_with_ramdisk_uio() {
 int test_cache_get_and_release_block() {
     struct storage* disk;
     struct cache* cptr;
-    ramdisk_attach();
-    disk = find_storage("ramdisk", 0);
+    disk = find_storage(CDEVNAME, CDEVINST);
     storage_open(disk);
     create_cache(disk, &cptr);
     char* buf;
-    for(int i = 0; i < 64; i++){
-        int check = cache_get_block(cptr, i*512, &buf);
+    int check = cache_get_block(cptr, 0*512, &buf);
+    if(check != 0){
+        kprintf("get block faild: %d",check);
+        return -1;
+    }
+
+    buf[0] = 97;
+    buf[1] = 98;
+    buf[2] = 99;
+
+    cache_release_block(cptr, buf, 1);
+    for(int i = 1; i < 7; i++){
+        int check = cache_get_block(cptr, (int)((i+1)/2)*512, &buf);
         if(check != 0){
             kprintf("get block faild: %d",check);
             return -1;
         }
-        for (int i = 0; i < 512; ++i) {
-            //kprintf("buf[%d] = %c\n", i, buf[i]);
-            //kprintf("%c", buf[i]);
-        }
+
         cache_release_block(cptr, buf, 0);
     }
+    cache_display(cptr, 0, 10);
 
-    int check = cache_get_block(cptr, 65*512, &buf);
+    check = cache_get_block(cptr, 4*512, &buf);
     if(check != 0){
         kprintf("get block faild: %d",check);
         return -1;
     }
 
     cache_release_block(cptr, buf, 0);
-
-    cache_display(cptr);
+    cache_display(cptr, 0, 10);
 
     check = cache_flush(cptr);
     if(check != 0){
@@ -256,9 +266,7 @@ int test_ktfs_elf(const char* file_name){
 
 int test_ktfs_long_file(){
     struct uio* ruio;
-    struct cache* cptr;
     struct uio* termio;
-    int retval;
 
     open_file(DEVMNTNAME, "uart1", &termio);
     open_file(DEVMNTNAME, "ramdisk0", &ruio);
@@ -277,7 +285,13 @@ int test_ktfs_long_file(){
     unsigned long offset = 0*512;
     uint32_t end;
     uio_cntl(file_uio, FCNTL_GETEND, &end);
-    end /= 512;
+    if(end % 512 != 0){
+        end /= 512;
+        end += 1;
+    }
+    else{
+        end /= 512;
+    }
     //kprintf("%ld\n", end);
     for(int i = 0; i < end; i++){
         offset = i * 512;
@@ -302,7 +316,7 @@ int test_ktfs_long_file(){
     return 0;
 }
 
-// ./mkfs_ktfs ../sys/ktfs.raw 8M 16 ../sys/tests/trash_file_1.txt ../sys/tests/trash_file_2.txt ../sys/tests/trash_file_3.txt ../usr/bin/hello ../sys/tests/longfile.txt ../usr/games/trek 
+// ./mkfs_ktfs ../sys/ktfs.raw 8M 16 ../sys/tests/trash_file_3.txt ../usr/bin/hello ../sys/tests/longfile.txt ../usr/games/trek 
 
 // Add args, structs, includes, defines
 void run_testsuite_1() {
