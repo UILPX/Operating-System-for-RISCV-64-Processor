@@ -103,8 +103,8 @@ int mount_ktfs(const char* name, struct cache* cache) {
     // FIXME
     if(cache == NULL || name == NULL) return -EINVAL;
     struct ktfs_fs * kfs = kcalloc(1,sizeof(struct ktfs_fs));
-    gkfs = kfs;
     if(kfs == NULL)return -ENOMEM;
+    gkfs = kfs;
 
     kfs->base.open = &ktfs_open;
     kfs->base.create = &ktfs_create;
@@ -158,10 +158,10 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
     
     while(curr != NULL){//check existing file
         if(strcmp(name, curr->dentry.name) == 0){
-            kprintf("found not closed file\n");
+            //kprintf("found not closed file\n");
             curr->opened = 1;
             *uioptr = &curr->base;
-            kprintf("already in list\n");
+            //kprintf("already in list\n");
             return 0;
         }
         curr = curr->next;
@@ -294,24 +294,28 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
  */
 void ktfs_close(struct uio* uio){
     if(uio == NULL) return;
-    struct ktfs_file * file = (struct ktfs_file *)uio;
-    struct ktfs_fs * kfs = file->fs;
-    file->opened = 0;
-    struct ktfs_file * curr = kfs->files;
-    if(curr == NULL) return;//return when no file
-    struct ktfs_file * next = kfs->files->next;
-    //get to file
-    while(next != NULL && next != file){
-        curr = next;
-        next = curr->next;
+    struct ktfs_file *file = (struct ktfs_file *)uio;
+    struct ktfs_fs *kfs = file->fs;
+    file->opened = 0;//close file
+
+    if(kfs->files == NULL) return;//no file open
+
+    if(kfs->files == file){//remove the first
+        struct ktfs_file *del = kfs->files;
+        kfs->files = del->next;
+        if (kfs->files == NULL) kfs->files_tail = NULL;
+        kfree(del);
+        return;
     }
-    if(next == NULL) return;//all file go through
-    curr->next = next->next;
-    kfree(next);
-    if(curr->next == NULL){//set tail if at tail
-        kfs->files_tail = curr;
+
+    struct ktfs_file *curr = kfs->files;
+    while(curr->next != NULL && curr->next != file) curr = curr->next;
+    if(curr->next == file){//remove middle
+        struct ktfs_file *del = curr->next;
+        curr->next = del->next;
+        if(curr->next == NULL) kfs->files_tail = curr;
+        kfree(del);
     }
-    return;
 }
 
 void debug_breakpoint(void){
