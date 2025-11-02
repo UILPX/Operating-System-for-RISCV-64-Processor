@@ -435,8 +435,8 @@ long ktfs_fetch(struct uio* uio, void* buf, unsigned long len) {
             //kprintf("memcpy success %d block\n", i);
             bytes_read += copy_size;
         }
-        //if(bytes_read > len || bytes_read + file->pos > file->size){
-        if(bytes_read > len){
+        if(bytes_read > len || bytes_read + file->pos > file->size){
+        //if(bytes_read > len){
             kprintf("read logic wrong read more than need\n");
             return bytes_read;
         }
