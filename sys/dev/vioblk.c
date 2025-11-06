@@ -316,7 +316,8 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
     }
 
     int bytes_done = 0;
-    uint8_t *temp_buf = kmalloc(vbd->blksz);
+    //uint8_t *temp_buf = kmalloc(vbd->blksz);
+    uint8_t temp_buf[vbd->blksz];
     if (!temp_buf) return -ENOMEM;
     lock_acquire(&vbd->blk_lock);
 
@@ -373,7 +374,7 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
     }
 
     lock_release(&vbd->blk_lock);
-    kfree(temp_buf);
+    //kfree(temp_buf);
     return bytes_done;
 }
 
@@ -393,7 +394,8 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
     }
     
     int bytes_done = 0;
-    uint8_t *temp_buf = kmalloc(vbd->blksz);
+    //uint8_t *temp_buf = kmalloc(vbd->blksz);
+    uint8_t temp_buf[vbd->blksz];
     if (!temp_buf) return -ENOMEM;
     lock_acquire(&vbd->blk_lock);
 
@@ -449,7 +451,7 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
     }
 
     lock_release(&vbd->blk_lock);
-    kfree(temp_buf);
+    //kfree(temp_buf);
     return bytes_done;
 }
 
