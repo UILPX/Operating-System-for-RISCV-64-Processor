@@ -4,3 +4,4 @@ sys/ktfs.raw
 usr/bin
 sys/testfile
 sys/ktfs.raw
+sys/tests/longfile.txt
