@@ -318,9 +318,9 @@ void ktfs_close(struct uio* uio){
     }
 }
 
-void debug_breakpoint(void){
-    kprintf("debug breakpoint\n");
-}
+// void debug_breakpoint(void){
+//     kprintf("debug breakpoint\n");
+// }
 
 /**
  * @brief Reads data from file attached to uio into provided argument buffer
@@ -454,6 +454,25 @@ long ktfs_fetch(struct uio* uio, void* buf, unsigned long len) {
  */
 long ktfs_store(struct uio* uio, const void* buf, unsigned long len) {
     // FIXME
+    //convert to file
+
+    //read current file position and size
+
+    //calculate how many new block will need
+
+    //search bitmaps
+
+    //loop to write all data
+
+    //cauculate data bock position
+
+    //put data
+
+    //set pointer to bock to inode
+
+
+
+
     return -ENOTSUP;
 }
 
@@ -465,6 +484,14 @@ long ktfs_store(struct uio* uio, const void* buf, unsigned long len) {
  */
 int ktfs_create(struct filesystem* fs, const char* name) {
     // FIXME
+    //convert fs to kfs
+
+    //search if file exist
+
+    //create a file structure
+
+    //add to dentry, make inode
+    
     return -ENOTSUP;
 }
 
@@ -476,6 +503,19 @@ int ktfs_create(struct filesystem* fs, const char* name) {
  */
 int ktfs_delete(struct filesystem* fs, const char* name) {
     // FIXME
+    //convert pointer
+
+    //search file
+
+    //remove file block(change bitmap, no need to delete data)
+
+    //delete inode(change bitmap)
+
+    
+
+    //remove dentry
+
+    //kfree linked list
     return -ENOTSUP;
 }
 
@@ -507,6 +547,8 @@ int ktfs_cntl(struct uio* uio, int cmd, void* arg) {
         break;
 
         case FCNTL_SETEND:
+        //set value in link list and in inode
+
         return -ENOTSUP;
         break;
 

@@ -8,6 +8,7 @@
 #include "device.h"
 #include "ktfs.h"
 #include "cache.h"
+#include <stdint.h>
 
 #define CMNTNAME "c"
 #define DEVMNTNAME "dev"
@@ -316,17 +317,77 @@ int test_ktfs_long_file(){
     return 0;
 }
 
-// ./mkfs_ktfs ../sys/ktfs.raw 8M 16 ../sys/tests/trash_file_3.txt ../usr/bin/hello ../sys/tests/longfile.txt ../usr/games/trek 
+void testkprint(){
+    struct uio* ruio;
+    struct uio* termio;
+
+    open_file(DEVMNTNAME, "uart1", &termio);
+    open_file(DEVMNTNAME, "ramdisk0", &ruio);
+    
+    const char *file_name = "longfile.txt";
+    struct uio *file_uio;
+    int check = open_file("c", file_name, &file_uio);
+    if (check != 0) {
+        kprintf("open_file failed for %s, err %d\n", file_name, check);
+        return -ENOENT;
+    }
+    kprintf("opened file: %s\n", file_name);
+
+    char file_buf[512];
+    //char ram_buf[512];
+    unsigned long offset = 0*512;
+    uint32_t end;
+    uio_cntl(file_uio, FCNTL_GETEND, &end);
+    
+    //kprintf("%ld\n", end);
+    kprintf("start printing\n");
+    unsigned long long pos = 500;
+    uio_cntl(file_uio, FCNTL_SETPOS, &pos);
+    uio_read(file_uio, file_buf, 512);
+    kprintf("%s", file_buf);
+    //uio_read(file_uio, file_buf, 512);
+    //kprintf("%s", file_buf);
+    
+    return 0;
+}
+
+void test_open100(){
+    struct uio* ruio;
+    struct uio* termio;
+
+    open_file(DEVMNTNAME, "uart1", &termio);
+    open_file(DEVMNTNAME, "ramdisk0", &ruio);
+
+    struct uio [100] uio_array;
+    
+    for(int i = 0; i < 100; i++){
+    const char *file_name = "f_%d.txt", i;
+    int check = open_file("c", file_name, &uio_array[i]);
+    if (check != 0) {
+        kprintf("open_file failed for %s, err %d\n", file_name, check);
+        return -ENOENT;
+    }
+    kprintf("opened file: %s\n", file_name);
+    }
+
+    
+    
+    return 0;
+}
+
+
+// ../util/mkfs_ktfs ktfs.raw 1G 6000 testfile/* ../usr/games/trek tests/longfile.txt
 
 // Add args, structs, includes, defines
 void run_testsuite_1() {
-    int retval = -EINVAL;
-    char * test_output;
+    //int retval = -EINVAL;
+    //char * test_output;
 
     kprintf("\n!!!!!!!!!!!!\n");
     
-    retval = test_ktfs_elf("trek");
+    //retval = test_ktfs_elf("trek");
     //retval = test_ktfs_long_file();
-    test_output = (retval == 0) ? "test1 passed!" : "test1 failed!"; 
-    kprintf("\n%s\n", test_output);
+    testkprint();
+    //test_output = (retval == 0) ? "test1 passed!" : "test1 failed!"; 
+    //kprintf("\n%s\n", test_output);
 }
