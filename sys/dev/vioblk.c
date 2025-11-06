@@ -459,7 +459,7 @@ static int vioblk_storage_cntl(struct storage* sto, int op, void* arg) {
     struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
 
         switch (op) {
-        case FCNTL_GETEND:
+        case FCNTL_GETEND: // only one op we care about
             if (!arg) return -EINVAL;
             *(unsigned long long *)arg = vbd->capacity;
             return 0;
@@ -476,11 +476,11 @@ static void vioblk_isr(int irqno, void* aux) {
     if(!vbd->regs) return;
 
 
-    uint32_t intr_status = vbd->regs->interrupt_status;
+    uint32_t intr_status = vbd->regs->interrupt_status; // get current interrupt status
     if (intr_status != 0){
         vbd->regs->interrupt_ack = intr_status;
         __sync_synchronize();
-        condition_broadcast(&vbd->data_ready);
+        condition_broadcast(&vbd->data_ready); 
     }
 
     return;
