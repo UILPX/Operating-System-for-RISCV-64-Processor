@@ -9,6 +9,9 @@
 #include "ktfs.h"
 #include "cache.h"
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
 
 #define CMNTNAME "c"
 #define DEVMNTNAME "dev"
@@ -351,6 +354,36 @@ void testkprint(){
     return 0;
 }
 
+char* num_str = "";
+
+void ios(int x){
+    int cop = x;
+
+    int length = 0;
+
+    if(x == 0){
+        length = 1;
+    }
+    while(cop != 0){
+        cop /= 10;
+        length ++;
+    }
+
+    //char* result[length];
+    cop = x;
+    for(int i = 0; i < length; i++){
+        int dig = cop % 10;
+        char digchar = "";
+        digchar = (char)(dig + 48);
+        cop /= 10;
+        num_str[length - i - 1] = digchar;
+    }
+    num_str[length] = '.';
+    num_str[length+1] = 't';
+    num_str[length+2] = 'x';
+    num_str[length+3] = 't';
+}
+
 void test_open100(){
     struct uio* ruio;
     struct uio* termio;
@@ -358,22 +391,27 @@ void test_open100(){
     open_file(DEVMNTNAME, "uart1", &termio);
     open_file(DEVMNTNAME, "ramdisk0", &ruio);
 
-    struct uio [100] uio_array;
+    struct uio uio_array[100];
     
-    for(int i = 0; i < 100; i++){
-    const char *file_name = "f_%d.txt", i;
-    int check = open_file("c", file_name, &uio_array[i]);
+
+    for(int i = 1; i < 100; i++){
+    //int err = sprintf(file_name, "%d.txt", i);
+    ios(i);
+
+    int check = open_file("c", num_str, &uio_array[i]);
     if (check != 0) {
-        kprintf("open_file failed for %s, err %d\n", file_name, check);
+        kprintf("open_file failed for %s, err %d\n", num_str, check);
         return -ENOENT;
     }
-    kprintf("opened file: %s\n", file_name);
+    kprintf("opened file: %s\n", num_str);
     }
 
-    
+    //open_file("c", 1, &uio_array[0]);
     
     return 0;
 }
+
+
 
 
 // ../util/mkfs_ktfs ktfs.raw 1G 6000 testfile/* ../usr/games/trek tests/longfile.txt
@@ -387,7 +425,9 @@ void run_testsuite_1() {
     
     //retval = test_ktfs_elf("trek");
     //retval = test_ktfs_long_file();
-    testkprint();
+    //testkprint();
+
+    test_open100();
     //test_output = (retval == 0) ? "test1 passed!" : "test1 failed!"; 
     //kprintf("\n%s\n", test_output);
 }

@@ -165,7 +165,7 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
             return 0;
         }
         curr = curr->next;
-        kprintf("opened file list: %s\n",curr->dentry.name);
+        
     }
 
     //not open before read dentries from disk
