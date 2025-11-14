@@ -604,6 +604,7 @@ static int getemptyblock(struct ktfs_fs * kfs, uint32_t *blknum){
     return -ENODATABLKS;
 }
 
+
 static int addblockinode(struct ktfs_file * file, uint32_t blknum, uint32_t size){
     struct ktfs_fs * kfs = file->fs;
     //read inode block
@@ -621,27 +622,44 @@ static int addblockinode(struct ktfs_file * file, uint32_t blknum, uint32_t size
 
     uint32_t endblk = ROUND_UP(inode->size, blksz) / blksz;
 
+    //direct block
     if(endblk < KTFS_NUM_DIRECT_DATA_BLOCKS){
         inode->block[endblk] = blknum;
-    }else if(endblk < KTFS_NUM_DIRECT_DATA_BLOCKS + KTFS_INDIRECT){
-        err = cache_get_block(kfs->cache, blk2pos(kfs->datablock_offset + inode->indirect), &block);
-        if(err) return err;
+        cache_release_block(kfs->cache, block, 1);
+        return 0;
+    }
+    
+    endblk -= KTFS_NUM_DIRECT_DATA_BLOCKS;
+    //indirect block
+    if(endblk < KTFS_INDIRECT){
+        void * indirect_block;
+        //check if indirect block exist
+        if(inode->indirect == 0){
+            uint32_t new_ind_blk;
+            err = getemptyblock(kfs, &new_ind_blk);
+            if(err){cache_release_block(kfs->cache, block, 0); return err;}//这里炸了还需要release block吗，本来bitmap也没有去释放
 
-    }else{
-
+            inode->indirect = new_ind_blk;
+            //clear indirect block
+            err = cache_get_block(kfs->cache, blk2pos(kfs->datablock_offset + new_ind_blk), indirect_block);
+            if(err){cache_release_block(kfs->cache, block, 1); return err;}//应该保持新增加的indirect吗
+            memset(indirect_block, 0, blksz);
+            cache_release_block(kfs->cache, indirect_block, 1);
+        }
+        //write to indirect
+        err = cache_get_block(kfs->cache, blk2pos(kfs->datablock_offset + inode->indirect), &indirect_block);
+        if(err){cache_release_block(kfs->cache, block, 1); return err;}
+        struct ktfs_indirect_data_block * indirect = (struct ktfs_indirect_data_block *)indirect_block;
+        indirect->data_block[endblk] = blknum;
+        cache_release_block(kfs->cache, block, 1);
+        cache_release_block(kfs->cache, indirect_block, 1);
+        return 0;
     }
 
-    //set size to new size
-    cache_release_block(kfs->cache, iblk, 1);
+    endblk -= KTFS_INDIRECT;
+    //dindirect block
 
 
-
-    
-    
-
-    //calculate where this block should go
-
-    //add this to the end
 }
 
 
@@ -704,7 +722,7 @@ int ktfs_cntl(struct uio* uio, int cmd, void* arg) {
             if(err) return err;//这里如果分配错误我应该去恢复之前分配的吗，这个占用的bitmap呢
             
             //add blk to inode
-
+            addblockinode(file, uint32_t blknum, uint32_t size)
             //helper to add to inode
 
             //我应该把新的block给清零吗
