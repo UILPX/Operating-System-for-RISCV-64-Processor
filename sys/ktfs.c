@@ -5,8 +5,6 @@
 */
 
 
-//#include <cstdint>
-#include <cstdint>
 #ifdef KTFS_TRACE
 #define TRACE
 #endif
@@ -267,7 +265,9 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
     //kprintf("initialize new file open\n");
     if(new == NULL) return -ENOMEM;
     
-    new->base.intf = &ktfs_file_intf;
+    //initializ uio
+    uio_init1(&new->base, &ktfs_file_intf);
+
     new->dentry = dentry;
     new->fs = kfs;
     new->opened = 1;
@@ -312,6 +312,7 @@ void ktfs_close(struct uio* uio){
         kfs->files = del->next;
         if (kfs->files == NULL) kfs->files_tail = NULL;
         kfree(del);
+        cache_flush(kfs->cache);
         return;
     }
 
@@ -692,7 +693,7 @@ int ktfs_cntl(struct uio* uio, int cmd, void* arg) {
         *(uint32_t*)arg = file->size;
         break;
 
-        case FCNTL_SETEND:
+        case FCNTL_SETEND:{
         //set value in link list and in inode
         //check current size, calculate size needed
         uint32_t new_size = *(uint32_t*)arg;
@@ -722,7 +723,8 @@ int ktfs_cntl(struct uio* uio, int cmd, void* arg) {
             if(err) return err;//这里如果分配错误我应该去恢复之前分配的吗，这个占用的bitmap呢
             
             //add blk to inode
-            addblockinode(file, uint32_t blknum, uint32_t size)
+            //addblockinode(file, )
+            
             //helper to add to inode
 
             //我应该把新的block给清零吗
@@ -734,17 +736,18 @@ int ktfs_cntl(struct uio* uio, int cmd, void* arg) {
         }
 
         break;
-
-        case FCNTL_GETPOS:
+        }
+        case FCNTL_GETPOS:{
         *(unsigned long*)arg = file->pos;
         break;
+        }
 
-        case FCNTL_SETPOS:
+        case FCNTL_SETPOS:{
         unsigned long pos = *(unsigned long*)arg;
         if(pos > file->size) return -EINVAL;
         file->pos = pos;
         break;
-
+        }
         default: return -EINVAL;
     }
     return 0;
