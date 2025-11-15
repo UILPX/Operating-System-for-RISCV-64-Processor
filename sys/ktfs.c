@@ -634,19 +634,7 @@ static int addblockinode(struct ktfs_file * file, uint32_t blknum, uint32_t size
     //indirect block
     if(endblk < KTFS_INDIRECT){
         void * indirect_block;
-        //check if indirect block exist
-        if(inode->indirect == 0){
-            uint32_t new_ind_blk;
-            err = getemptyblock(kfs, &new_ind_blk);
-            if(err){cache_release_block(kfs->cache, block, 0); return err;}//这里炸了还需要release block吗，本来bitmap也没有去释放
 
-            inode->indirect = new_ind_blk;
-            //clear indirect block
-            err = cache_get_block(kfs->cache, blk2pos(kfs->datablock_offset + new_ind_blk), indirect_block);
-            if(err){cache_release_block(kfs->cache, block, 1); return err;}//应该保持新增加的indirect吗
-            memset(indirect_block, 0, blksz);
-            cache_release_block(kfs->cache, indirect_block, 1);
-        }
         //write to indirect
         err = cache_get_block(kfs->cache, blk2pos(kfs->datablock_offset + inode->indirect), &indirect_block);
         if(err){cache_release_block(kfs->cache, block, 1); return err;}
@@ -660,10 +648,23 @@ static int addblockinode(struct ktfs_file * file, uint32_t blknum, uint32_t size
     endblk -= KTFS_INDIRECT;
     //dindirect block
 
-
+    return 0;
 }
 
+static int preallac_nodes(struct ktfs_file * file, uint32_t new_blocks){
+    return 0;
+}
+/*
+if(inode->indirect == 0){
+    uint32_t new_ind_blk;
+    err = getemptyblock(kfs, &new_ind_blk);
+    if(err){cache_release_block(kfs->cache, block, 0); return err;}//这里炸了还需要release block吗，本来bitmap也没有去释放
 
+    inode->indirect = new_ind_blk;
+    //clear indirect block
+    
+}
+*/
 /**
  * @brief Given a file io object, a specific command, and possibly some arguments, execute the
  * corresponding functions
@@ -697,24 +698,34 @@ int ktfs_cntl(struct uio* uio, int cmd, void* arg) {
         //set value in link list and in inode
         //check current size, calculate size needed
         uint32_t new_size = *(uint32_t*)arg;
-        if(new_size < file->size){
-            return -ENOTSUP;
-        }
+        if(new_size < file->size) return -ENOTSUP;
         if(new_size == file->size) return 0;
-
-        struct ktfs_fs * kfs = file->fs;
-        uint32_t size_need = new_size - file->size;
-        //get the bytes in the very last block
-        uint32_t blksz = KTFS_BLKSZ;
-        uint32_t size_last_block = file->size % blksz;
-        size_need = size_need - size_last_block;
-        uint32_t new_block_need = ROUND_UP(size_need, blksz) / blksz;
         
-        //checkout new datablock
+        struct ktfs_fs * kfs = file->fs;
         void * block;
-        uint32_t blknum_array[new_block_need];
-
         int err;
+
+        uint32_t blksz = KTFS_BLKSZ;
+        uint32_t old_size = file->size;
+
+        uint32_t old_blocks = 0;
+        if(old_size > 0){
+            old_blocks = (old_size + blksz - 1) / blksz;
+        }
+        
+        uint32_t new_blocks = 0;
+        if(new_size > 0){
+            new_blocks = (new_size + blksz - 1) / blksz;
+        }
+
+        err = preallac_nodes(file, new_blocks);
+        if(err) return err;
+
+        uint32_t new_block_need = 0;
+        if(new_blocks > old_blocks){
+            new_block_need = new_blocks - old_blocks;
+        }
+
         //loop to get all block need
         for(uint32_t i = 0; i < new_block_need; i++){
             //call helper
@@ -722,21 +733,37 @@ int ktfs_cntl(struct uio* uio, int cmd, void* arg) {
             err = getemptyblock(kfs,&empty_blk);
             if(err) return err;//这里如果分配错误我应该去恢复之前分配的吗，这个占用的bitmap呢
             
+            uint32_t logical_idx = old_blocks + i;
+            uint32_t helper_size = logical_idx * blksz;
+
             //add blk to inode
-            //addblockinode(file, )
+            err = addblockinode(file, empty_blk, helper_size);
+            if(err) return err;
             
-            //helper to add to inode
-
-            //我应该把新的block给清零吗
-
-            //update inode size
-        
-        
-            
+            err = cache_get_block(kfs->cache, blk2pos(kfs->datablock_offset + empty_blk), &block);
+            if(err) return err;
+            memset(block, 0, blksz);
+            cache_release_block(kfs->cache, block, 1);
         }
+            
+        {
+            uint32_t inum = KTFS_INUM;
+            uint32_t inode_blk = file->dentry.inode / inum;
+            uint32_t inode_idx = file->dentry.inode % inum;
 
+            err = cache_get_block(kfs->cache, blk2pos(kfs->inodeblock_offset + inode_blk), &block);
+            if(err) return err;
+            struct ktfs_inode_block * inode_block = (struct ktfs_inode_block *)block;
+            struct ktfs_inode * inode = &inode_block->inodes[inode_idx];
+
+            inode->size = new_size;
+            cache_release_block(kfs->cache, block, 1);
+        }
+        
+        file->size = new_size;
         break;
         }
+        
         case FCNTL_GETPOS:{
         *(unsigned long*)arg = file->pos;
         break;
