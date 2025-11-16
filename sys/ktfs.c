@@ -275,7 +275,6 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
 
     int i = 0;  
     struct ktfs_dir_entry dentry;
-    uint32_t j;
 
     while(1){
         if(i >= num_dentries) return -ENOENT;
@@ -506,13 +505,14 @@ long ktfs_fetch(struct uio* uio, void* buf, unsigned long len) {
  */
 long ktfs_store(struct uio* uio, const void* buf, unsigned long len) {
     // FIXME
+    return -ENOTSUP;//-------------------------------------------------------------remove when done
     //convert to file
     if(uio == NULL || buf == NULL || len == 0) return -EINVAL;
 
     struct ktfs_file *file = (struct ktfs_file *)uio;//match uio pointer to file
     if(file->opened != 1) {kprintf("File not open"); return -EINVAL; }
 
-    struct ktfs_fs * kfs = file->fs;//get filesystem pointer from backward pointer
+    //struct ktfs_fs * kfs = file->fs;//get filesystem pointer from backward pointer
 
     //read current file position and size
 
@@ -600,6 +600,7 @@ static int remove_dentry(struct ktfs_fs * kfs, const char* name){
     //write the last to its pos
 
     //decrease size by 1
+    return 0;
 }
 
 /**
@@ -612,11 +613,11 @@ static int remove_dentry(struct ktfs_fs * kfs, const char* name){
  */
 int ktfs_delete(struct filesystem* fs, const char* name) {
     // FIXME
+    return -ENOTSUP;//--------------------------------------------------remove after done
     //convert pointer
     struct ktfs_fs * kfs = (struct ktfs_fs*)fs;
     struct uio * uio;
     int err;
-    void * block;
 
     //open the file first
     err = ktfs_open(fs, name, &uio);
@@ -625,18 +626,18 @@ int ktfs_delete(struct filesystem* fs, const char* name) {
 
     uint32_t total_blk, blknum;
     //loop to remove all bitmap for data
-    /*for(int i = 0; i < total_blk; i++){
-        if(){
+    for(int i = 0; i < total_blk; i++){
+        /*if(){
             blknum = ;
         }else if(){
 
         }else{
 
-        }
+        }*/
         //call helper
         err = clear_data_bitmap(kfs, blknum);
         if(err) return err;
-    }*/
+    }
     return -ENOTSUP;
     
     //clear inode bitmap
@@ -692,7 +693,7 @@ static int getemptyblock(struct ktfs_fs * kfs, uint32_t *blknum){
 static int addblockinode(struct ktfs_file * file, uint32_t blknum, uint32_t endblk){
     struct ktfs_fs * kfs = file->fs;
     //read inode block
-    uint32_t blksz = KTFS_BLKSZ;
+    //uint32_t blksz = KTFS_BLKSZ;
     uint32_t inum = KTFS_INUM;
     uint32_t inode_blk = file->dentry.inode / inum;
     uint32_t inode_idx = file->dentry.inode % inum;
