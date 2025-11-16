@@ -93,8 +93,8 @@ enum elf_pt { PT_NULL = 0, PT_LOAD, PT_DYNAMIC, PT_INTERP, PT_NOTE, PT_SHLIB, PT
 #define PF_R 0x4
 
 // Program Load Area
-#define LOAD_START 0x80100000
-#define LOAD_END 0x81000000
+#define LOAD_START 0x0C0000000UL
+#define LOAD_END 0x100000000UL
 
 /*! @struct elf64_phdr
     @brief Program header struct
@@ -242,11 +242,18 @@ int elf_load(struct uio* uio, void (**eptr)(void)) {
         phoff = program_header.p_offset;
         readcheck = uio_cntl(uio, FCNTL_SETPOS, &phoff);
         if(readcheck < 0) return -EIO;
+        // allocate and map the user range memory for the program
+        // calculate flags
+        int rwxug_flags = PTE_U;
+        if(program_header.p_flags & PF_R) rwxug_flags |= PTE_R;
+        if(program_header.p_flags & PF_W) rwxug_flags |= PTE_W;
+        if(program_header.p_flags & PF_X) rwxug_flags |= PTE_X;
+        void * vp = alloc_and_map_range(program_header.p_vaddr, program_header.p_memsz, rwxug_flags);
         // load the program
-        readcheck = uio_read(uio, (void *)program_header.p_vaddr, program_header.p_filesz);
+        readcheck = uio_read(uio, vp, program_header.p_filesz);
         if(readcheck != program_header.p_filesz) return -EIO;
         // zero initialize the rest area
-        memset((void *)(program_header.p_vaddr + program_header.p_filesz), 0, program_header.p_memsz - program_header.p_filesz);
+        memset((void *)((uintptr_t)vp + program_header.p_filesz), 0, program_header.p_memsz - program_header.p_filesz);
     }
     
     return 0;
