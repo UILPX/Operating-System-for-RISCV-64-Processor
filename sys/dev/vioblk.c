@@ -318,7 +318,7 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
     int bytes_done = 0;
     //uint8_t *temp_buf = kmalloc(vbd->blksz);
     uint8_t temp_buf[vbd->blksz];
-    if (!temp_buf) return -ENOMEM;
+    //if (!temp_buf) return -ENOMEM;
     lock_acquire(&vbd->blk_lock);
 
     while (bytes_done < bytecnt){
@@ -396,7 +396,7 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
     int bytes_done = 0;
     //uint8_t *temp_buf = kmalloc(vbd->blksz);
     uint8_t temp_buf[vbd->blksz];
-    if (!temp_buf) return -ENOMEM;
+    //if (!temp_buf) return -ENOMEM;
     lock_acquire(&vbd->blk_lock);
 
     while (bytes_done < bytecnt){
