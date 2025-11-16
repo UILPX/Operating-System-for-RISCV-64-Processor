@@ -4,8 +4,6 @@
 
 */
 
-
-#include <cstdint>
 #ifdef KTFS_TRACE
 #define TRACE
 #endif
