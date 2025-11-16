@@ -179,7 +179,7 @@ static void tlclear(struct thread_list * list);
 static int tlempty(const struct thread_list * list);
 static void tlinsert(struct thread_list * list, struct thread * thr);
 static struct thread * tlremove(struct thread_list * list);
-static void tlappend(struct thread_list * l0, struct thread_list * l1);
+//static void tlappend(struct thread_list * l0, struct thread_list * l1);
 
 static void idle_thread_func(void);
 
