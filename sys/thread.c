@@ -686,7 +686,7 @@ struct thread * tlremove(struct thread_list * list) {
     thr->list_next = NULL;
     return thr;
 }
-
+/*
 void tlappend(struct thread_list * l0, struct thread_list * l1) {
     if (l0->head != NULL) {
         assert(l0->tail != NULL);
@@ -705,6 +705,7 @@ void tlappend(struct thread_list * l0, struct thread_list * l1) {
     l1->head = NULL;
     l1->tail = NULL;
 }
+*/
 
 void lock_release_completely(struct lock * lock) {
     struct lock ** hptr;
