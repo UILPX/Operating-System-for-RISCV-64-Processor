@@ -1,0 +1,266 @@
+/*! @file process.c
+    @brief user process
+    @copyright Copyright (c) 2024-2025 University of Illinois
+    @license SPDX-License-identifier: NCSA
+
+*/
+
+/*!
+ * @brief Enables trace messages for process.c
+ */
+#ifdef PROCESS_TRACE
+#define TRACE
+#endif
+
+/*!
+ * @brief Enables debug messages for process.c
+ */
+#ifdef PROCESS_DEBUG
+#define DEBUG
+#endif
+
+#include "process.h"
+
+#include "conf.h"
+#include "elf.h"
+#include "error.h"
+#include "filesys.h"
+#include "heap.h"
+#include "memory.h"
+#include "misc.h"
+#include "riscv.h"
+#include "string.h"
+#include "thread.h"
+#include "trap.h"
+#include "uio.h"
+
+// COMPILE-TIME PARAMETERS
+//
+
+/*!
+ * @brief Maximum number of processes
+ */
+#ifndef NPROC
+#define NPROC 16
+#endif
+
+// INTERNAL FUNCTION DECLARATIONS
+//
+
+static int build_stack(void* stack, int argc, char** argv);
+
+static void fork_func(struct condition* forked, struct trap_frame* tfr);
+
+// INTERNAL GLOBAL VARIABLES
+//
+
+// creating static allocation arrays
+static struct process proc_storage[NPROC];
+static struct trap_frame tfr_storage[NPROC];
+
+/*!
+ * @brief The main user process struct
+ */
+static struct process main_proc;
+
+static struct process* proctab[NPROC] = {&main_proc};
+
+// EXPORTED GLOBAL VARIABLES
+//
+
+char procmgr_initialized = 0;
+
+// EXPORTED FUNCTION DEFINITIONS
+//
+
+void procmgr_init(void) {
+    assert(memory_initialized && heap_initialized);
+    assert(!procmgr_initialized);
+
+    main_proc.tid = running_thread();
+    main_proc.mtag = active_mspace();
+    thread_set_process(main_proc.tid, &main_proc);
+    procmgr_initialized = 1;
+}
+
+int process_exec(struct uio* exefile, int argc, char** argv) {
+    // FIXME
+    // clear currently running process memory/stack, replace with new executable
+    // currently all user processes share the same memory space
+    assert(procmgr_initialized);
+    struct process* proc = proctab[0]; // pid 0 = main_proc
+
+    //build new stack
+    void* stack_page = (void*)(UMEM_END_VMA - PAGE_SIZE); //umem_end_vma = top of user virt memory
+    int stack_size = build_stack(stack_page, argc, argv);
+    if (stack_size < 0) return stack_size;
+
+    // load elf
+    void (*entry)(void); // function pointer bc that's what elf_load takes
+    int ret = elf_load(exefile, &entry);
+    uio_close(exefile);
+    if (ret < 0) return ret;
+
+    // jump to user mode by using trap
+    struct trap_frame tfr;
+    memset(&tfr, 0, sizeof(tfr));
+    tfr.sp = (void*)(UMEM_END_VMA - 16); // top of stack
+    tfr.sepc = (void*)entry;
+    tfr.sstatus = 0;
+    // MUST set spp/spie before sret
+    tfr.sstatus |= RISCV_SSTATUS_SPIE; // enable intrs in user mode
+    tfr.sstatus &= ~RISCV_SSTATUS_SPP; // set SPP = 0 
+    trap_frame_jump(&tfr, NULL); //keep sscratch null for cp2
+
+    return 0;
+}
+
+int process_fork(const struct trap_frame* tfr) { // tfr belongs to parent process
+    // FIXME
+    // fork child process
+    // create new struct for child, copy parent i/o objs, spawn new thread for child (except,for cp2, there's only one kernel thread)
+    // use parent's trap frame to return to u mode (tell parent it's done w/ trap frame)
+    assert(procmgr_initialized);
+    struct process * parent = proctab[0]; // main_proc
+
+    int slot = -1;
+    for (int i = 0; i < NPROC; i++){
+        if (!proctab[i]) {
+            slot = i;
+            break;
+        }
+    } // check for empty slots
+    if (slot < 0) return -EAGAIN;
+    
+    struct process * child = &proc_storage[slot]; // just use static allocation since only 1 mem space??? dont use malloc bc we already know max size (NPROC)
+    child->tid = running_thread();
+    child->mtag = parent->mtag;
+    for(int i = 0; i < PROCESS_UIOMAX; i++){
+        child->uiotab[i] = parent->uiotab[i]; // copy uio pointers
+    }
+    struct trap_frame* child_tfr = &tfr_storage[slot];
+    if (!child_tfr) return -ENOMEM;
+    *child_tfr = *tfr;
+    child_tfr->a0 = 0;
+
+    proctab[slot] = child;
+
+    fork_func(NULL, child_tfr); // technically, there's no thread to wait since parent/child have same thread
+
+    return 0; // return 0 on success
+}
+
+/** \brief
+ *
+ *
+ *  Discard memory space, close your associated uio, free the memory you're supposed to free.
+ *
+ *
+ */
+void process_exit(void) {
+    // FIXME
+    // discard memory space, close uio, free memory, exit thread
+    // free process struct
+    // reminder: everything shares the same memory space for now (main_proc.mtag)
+
+    struct process* proc = proctab[0];
+    if (!proc) return;
+
+    for (int i = 0; i < PROCESS_UIOMAX; i++){
+        if (proc->uiotab[i]) { // if uio exists
+            uio_close(proc->uiotab[i]);
+            proc->uiotab[i] = NULL; // make sure to get pointer too
+        }
+    }
+
+    proctab[0] = NULL;
+    // since we're using static allocated memory, we only clear the slot in proctab
+    running_thread_exit();
+}
+
+// INTERNAL FUNCTION DEFINITIONS
+//
+
+/**
+ * \brief Builds the initial user stack for a new process.
+ *
+ * Builds the stack for a new process, including the argument vector (\p argv)
+ * and the strings it points to. Note that \p argv must contain \p argc + 1
+ * elements (the last one is a NULL pointer).
+ *
+ * Remember to round the final stack size up to a multiple of 16 bytes
+ * (RISC-V ABI requirement).
+ *
+ * \param[in,out] stack  Pointer to the stack page (destination buffer).
+ * \param[in]     argc   Number of arguments in \p argv.
+ * \param[in]     argv   Array of argument pointers; length is \p argc+1 and
+ *                       \p argv[argc] must be NULL.
+ *
+ * \return Size of the stack page on success; negative error code on failure.
+ */
+int build_stack(void* stack, int argc, char** argv) {
+    size_t stksz, argsz;
+    uintptr_t* newargv;
+    char* p;
+    int i;
+
+    // We need to be able to fit argv[] on the initial stack page, so _argc_
+    // cannot be too large. Note that argv[] contains argc+1 elements (last one
+    // is a NULL pointer).
+
+    if (PAGE_SIZE / sizeof(char*) - 1 < argc) return -ENOMEM;
+
+    stksz = (argc + 1) * sizeof(char*);
+
+    // Add the sizes of the null-terminated strings that argv[] points to.
+
+    for (i = 0; i < argc; i++) {
+        argsz = strlen(argv[i]) + 1;
+        if (PAGE_SIZE - stksz < argsz) return -ENOMEM;
+        stksz += argsz;
+    }
+
+    // Round up stksz to a multiple of 16 (RISC-V ABI requirement).
+
+    stksz = ROUND_UP(stksz, 16);
+    assert(stksz <= PAGE_SIZE);
+
+    // Set _newargv_ to point to the location of the argument vector on the new
+    // stack and set _p_ to point to the stack space after it to which we will
+    // copy the strings. Note that the string pointers we write to the new
+    // argument vector must point to where the user process will see the stack.
+    // The user stack will be at the highest page in user memory, the address of
+    // which is `(UMEM_END_VMA - PAGE_SIZE)`. The offset of the _p_ within the
+    // stack is given by `p - newargv'.
+
+    newargv = stack + PAGE_SIZE - stksz;
+    p = (char*)(newargv + argc + 1);
+
+    for (i = 0; i < argc; i++) {
+        newargv[i] = (UMEM_END_VMA - PAGE_SIZE) + ((void*)p - (void*)stack);
+        argsz = strlen(argv[i]) + 1;
+        memcpy(p, argv[i], argsz);
+        p += argsz;
+    }
+
+    newargv[argc] = 0;
+    return stksz;
+}
+
+/**
+ * \brief Function to be executed by the child process after fork.
+ * This is a very beautiful function.
+ * Tell the parent process that it is done with the trap frame, then jumps to user space (hint:
+ * which function should we use?)
+ *
+ * \param[in] done  Pointer to a condition variable to signal parent
+ * \param[in] tfr   Pointer to a trap frame
+ *
+ * \return NONE (very important, this is a hint)
+ */
+void fork_func(struct condition* done, struct trap_frame* tfr) {
+    // FIXME
+    condition_broadcast(done);
+    tfr->a0 = 0;
+    trap_frame_jump(tfr, NULL); // go to user mode
+}
