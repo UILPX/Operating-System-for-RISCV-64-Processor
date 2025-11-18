@@ -448,13 +448,16 @@ void reset_active_mspace(void) {
             }
         }
     }
+
+    // flush TLB as the mapping just changed
+    sfence_vma();
     return;
 }
 
 mtag_t discard_active_mspace(void) {
     // FIXME
     reset_active_mspace();
-    csrw_satp(main_mtag);
+    switch_mspace(main_mtag);
     return main_mtag;
 }
 
@@ -600,6 +603,9 @@ void set_range_flags(const void *vp, size_t size, int rwxug_flags) {
         vp_start += PAGE_SIZE;
         size_left -= PAGE_SIZE;
     }
+
+    // flush TLB as the mapping just changed
+    sfence_vma();
     return;
 }
 
@@ -627,6 +633,8 @@ void unmap_and_free_range(void *vp, size_t size) {
         vp_start += PAGE_SIZE;
     }
 
+    // flush TLB as the mapping just changed
+    sfence_vma();
     return;
 }
 
