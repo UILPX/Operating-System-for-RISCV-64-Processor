@@ -14,6 +14,7 @@
 #define KTFS_DNUM KTFS_BLKSZ / KTFS_DENSZ//number of dentries per block
 #define KTFS_DENSZ 16       // 32 dentry in one block
 #define KTFS_INDIRECT 128//number of index in indirect block
+#define KTFS_INDIRECT_SQARE (KTFS_INDIRECT * KTFS_INDIRECT)
 #define KTFS_MAX_FILENAME_LEN KTFS_DENSZ - sizeof(uint16_t) - sizeof(uint8_t)
 #define KTFS_NUM_DIRECT_DATA_BLOCKS 4
 #define KTFS_NUM_INDIRECT_BLOCKS 1
