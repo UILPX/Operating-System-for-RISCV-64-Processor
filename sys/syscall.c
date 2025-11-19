@@ -183,9 +183,12 @@ int sysfork(const struct trap_frame *tfr) { return 0; } // cp3
 int syswait(int tid) {   
     trace("%s(%d)", __func__, tid);
 
-    if (0 <= tid) {
-        return thread_join(tid); // return child thread id of child that exited
-    } else return -EINVAL; // or return -ECHILD?
+    if (tid < 0) return -EINVAL;
+
+    int ret = thread_join(tid); // return child thread id of child that exited
+   
+    if (ret < 0) return -ECHILD;
+    return ret;
 }
 
 /**
@@ -215,7 +218,9 @@ int sysprint(const char *msg) {
 int sysusleep(unsigned long us) { 
     if (us == 0) return 0;
     // need to fill out
-    sleep_us(us);
+    struct alarm al;
+    alarm_init(&al, "syusleep");
+    alarm_sleep_us(&al, us);
     return 0;
 }
 
