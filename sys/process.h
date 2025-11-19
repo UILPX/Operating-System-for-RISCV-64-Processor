@@ -36,6 +36,8 @@ struct process {
     struct uio* uiotab[PROCESS_UIOMAX];  // IO objects associated with current process
 };
 
+extern struct process* proctab[NPROC];
+
 // EXPORTED FUNCTION DECLARATIONS
 //
 

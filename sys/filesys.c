@@ -310,5 +310,23 @@ void nullfs_flush(struct filesystem* fs __attribute__((unused))) {
  */
 int parse_path(char* path, char** mpnameptr, char** flnameptr) {
     // FIXME
-    return -ENOTSUP;
+    if (!path || !mpnameptr || !flnameptr) return -EINVAL;
+    while (*path == '/') path++;
+    if (*path == '\0') return -EINVAL; // empty path case
+
+    char* slash = strchr(path, '/'); //find the first instance of /
+    if (slash) {
+        *slash = '\0'; // end mp        
+        *mpnameptr = path;
+        *flnameptr = slash + 1;
+
+        if (**flnameptr == '\0') return -EINVAL; // no file name]
+    } else {
+        // no slash = no file name, only mountpoint
+        *mpnameptr = path;
+        *flnameptr = NULL;
+        return -EINVAL;
+    }
+
+    return 0;
 }
