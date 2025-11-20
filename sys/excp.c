@@ -103,4 +103,38 @@ void handle_smode_exception(unsigned int cause, struct trap_frame* tfr) {
  * @param tfr Trap frame pointer
  * @return None
  */
-void handle_umode_exception(unsigned int cause, struct trap_frame* tfr) { return; }
+void handle_umode_exception(unsigned int cause, struct trap_frame* tfr) { 
+    // with page faults or environment calls we can use trap_frame_jump to recover user process
+    const char* name = NULL;
+    char msgbuf[80];
+
+    if (0 <= cause && cause < sizeof(excp_names) / sizeof(excp_names[0])) name = excp_names[cause];
+
+    if (name != NULL) {
+        switch (cause) {
+            case RISCV_SCAUSE_LOAD_PAGE_FAULT:
+            case RISCV_SCAUSE_STORE_PAGE_FAULT:
+            case RISCV_SCAUSE_INSTR_PAGE_FAULT:
+                int success = handle_umode_page_fault(tfr, csrr_stval());
+                if (!success) {
+                    process_exit();
+                }
+                snprintf(msgbuf, sizeof(msgbuf), "%s at %p for %p in U mode", name, tfr->sepc, (void*)csrr_stval());
+                trap_frame_jump(tfr, running_thread_stack_base());
+                break;
+            case RISCV_SCAUSE_ECALL_FROM_UMODE:
+                handle_syscall(tfr);
+                trap_frame_jump(tfr, running_thread_stack_base());
+                break;
+            default:
+                // other trap: exit the current process
+                snprintf(msgbuf, sizeof(msgbuf), "%s at %p in U mode", name, (void*)tfr->sepc);
+                process_exit();
+        }
+    } else {
+        snprintf(msgbuf, sizeof(msgbuf), "Exception %d at %p in U mode", cause, (void*)tfr->sepc);
+    }
+
+    panic(msgbuf);
+
+}
