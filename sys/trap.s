@@ -86,9 +86,120 @@ _smode_trap_entry:
         # pointer to a trap frame at the base of the kernel stack. When we're in
         # S mode, _sscratch_ is zero.
 
-        csrrw   sp, sscratch, sp
+        csrrw   sp, sscratch, sp        # sscratch has the user stack pointer, sp it the anchor of the kernel stack
         beqz    sp, smode_trap_entry_from_smode
 smode_trap_entry_from_umode:
+        ld      tp, KTP(sp)
+        addi    sp, sp, -TFRSZ          # Allocate trap frame
+
+        # Save general purpose registers to trap frame
+
+        sd      a0, A0(sp)
+        sd      a1, A1(sp)
+        sd      a2, A2(sp)
+        sd      a3, A3(sp)
+        sd      a4, A4(sp)
+        sd      a5, A5(sp)
+        sd      a6, A6(sp)
+        sd      a7, A7(sp)
+        sd      t0, T0(sp)
+        sd      t1, T1(sp)
+        sd      t2, T2(sp)
+        sd      t3, T3(sp)
+        sd      t4, T4(sp)
+        sd      t5, T5(sp)
+        sd      t6, T6(sp)
+        sd      s1, S1(sp)
+        sd      s2, S2(sp)
+        sd      s3, S3(sp)
+        sd      s4, S4(sp)
+        sd      s5, S5(sp)
+        sd      s6, S6(sp)
+        sd      s7, S7(sp)
+        sd      s8, S8(sp)
+        sd      s9, S9(sp)
+        sd      s10, S10(sp)
+        sd      s11, S11(sp)
+
+        sd      ra, RA(sp)
+        sd      fp, FP(sp)
+
+        # Capture retired instruction counter and save it in trap frame
+
+        rdinstret       t6
+        sd              t6, SINSTRET(sp)
+
+        # store user stack pointer
+
+        csrrw   t6, sscratch, zero      # t6 now contains user sp, sscratch now contains zero
+        sd      t6, SP(sp)
+
+        # Save sstatus and sepc CSRs
+
+        csrr    t6, sstatus
+        sd      t6, SSTATUS(sp)
+        csrr    t6, sepc
+        sd      t6, SEPC(sp)
+
+        # Set up _fp_ to look like a normal stack frame
+
+        addi    fp, sp, TFRSZ
+
+        # helper function so ra is correctly set
+        call    smode_trap_entry_from_umode_cont
+
+        # U mode handle returns here.
+        ld      a0, A0(sp)
+        ld      a1, A1(sp)
+        ld      a2, A2(sp)
+        ld      a3, A3(sp)
+        ld      a4, A4(sp)
+        ld      a5, A5(sp)
+        ld      a6, A6(sp)
+        ld      a7, A7(sp)
+        ld      t0, T0(sp)
+        ld      t1, T1(sp)
+        ld      t2, T2(sp)
+        ld      t3, T3(sp)
+        ld      t4, T4(sp)
+        ld      t5, T5(sp)
+        ld      s1, S1(sp)
+        ld      s2, S2(sp)
+        ld      s3, S3(sp)
+        ld      s4, S4(sp)
+        ld      s5, S5(sp)
+        ld      s6, S6(sp)
+        ld      s7, S7(sp)
+        ld      s8, S8(sp)
+        ld      s9, S9(sp)
+        ld      s10, S10(sp)
+        ld      s11, S11(sp)
+        ld      ra, RA(sp)
+        ld      fp, FP(sp)
+
+        # We need interrupts disabled after restoring _sepc_ so that it does not
+        # get clobbered by another trap entry. Restore _sstatus_ first, which
+        # automatically disables interrupts.
+
+        ld      t6, SSTATUS(sp)
+        csrw    sstatus, t6
+        ld      t6, SEPC(sp)
+        csrw    sepc, t6
+
+        # load back user sp from frame and set _sp_ to user sp, leave it in sscratch now
+        ld      t6, SP(sp)      # t6 now holds user sp
+        csrw    sscratch, t6
+
+        # Restore _t6_ and _sp_ last
+
+        ld      t6, T6(sp)
+        addi    sp, sp, TFRSZ
+
+        # now _sp_ contains anchor addr of kernel stack, sscratch contain user sp
+        # we just swap them
+        csrrw   sp, sscratch, sp
+
+        sret
 
 smode_trap_entry_from_smode:
 
@@ -214,6 +325,17 @@ smode_trap_entry_from_smode_cont:      csrr    a0, scause      # a0 contains "ex
         srli    a0, a0, 1       #
 
         j       handle_smode_interrupt # in intr.c
+
+smode_trap_entry_from_umode_cont:      
+        csrr    a0, scause      # a0 contains "exception code"
+        mv      a1, sp          # a1 contains trap frame pointer
+        
+        bgez    a0, handle_umode_exception # in excp.c
+        
+        slli    a0, a0, 1       # clear msb
+        srli    a0, a0, 1       #
+
+        j       handle_umode_interrupt # in intr.c
 
 # void __attribute__ ((noreturn)) trap_frame_jump(struct trap_frame * tfr);
 
