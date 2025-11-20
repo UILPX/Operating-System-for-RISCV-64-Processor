@@ -63,7 +63,7 @@ static struct trap_frame tfr_storage[NPROC];
  */
 static struct process main_proc;
 
-static struct process* proctab[NPROC] = {&main_proc};
+struct process* proctab[NPROC] = {&main_proc};
 
 // EXPORTED GLOBAL VARIABLES
 //
@@ -110,7 +110,7 @@ int process_exec(struct uio* exefile, int argc, char** argv) {
     // MUST set spp/spie before sret
     tfr.sstatus |= RISCV_SSTATUS_SPIE; // enable intrs in user mode
     tfr.sstatus &= ~RISCV_SSTATUS_SPP; // set SPP = 0 
-    trap_frame_jump(&tfr, NULL); //keep sscratch null for cp2
+    trap_frame_jump(&tfr,  running_thread_stack_base()); // sscratch gets kernel stack anchor in case of trap
 
     return 0;
 }
@@ -130,7 +130,7 @@ int process_fork(const struct trap_frame* tfr) { // tfr belongs to parent proces
             break;
         }
     } // check for empty slots
-    if (slot < 0) return -EAGAIN;
+    if (slot < 0) return -EMPROC;
     
     struct process * child = &proc_storage[slot]; // just use static allocation since only 1 mem space??? dont use malloc bc we already know max size (NPROC)
     child->tid = running_thread();
@@ -145,7 +145,11 @@ int process_fork(const struct trap_frame* tfr) { // tfr belongs to parent proces
 
     proctab[slot] = child;
 
-    fork_func(NULL, child_tfr); // technically, there's no thread to wait since parent/child have same thread
+    // dummy condition for cp2 to keep fork_func from crashing
+    struct condition fork_done;
+    condition_init(&fork_done, "fork_done");
+
+    fork_func(&fork_done, child_tfr); // technically, there's no thread to wait since parent/child have same thread
 
     return 0; // return 0 on success
 }
@@ -164,7 +168,6 @@ void process_exit(void) {
     // reminder: everything shares the same memory space for now (main_proc.mtag)
 
     struct process* proc = proctab[0];
-    if (!proc) return;
 
     for (int i = 0; i < PROCESS_UIOMAX; i++){
         if (proc->uiotab[i]) { // if uio exists
@@ -260,7 +263,9 @@ int build_stack(void* stack, int argc, char** argv) {
  */
 void fork_func(struct condition* done, struct trap_frame* tfr) {
     // FIXME
-    condition_broadcast(done);
+    if (done != NULL) {
+        condition_broadcast(done);  // only signal parent if a cond variable is given
+    }
     tfr->a0 = 0;
-    trap_frame_jump(tfr, NULL); // go to user mode
+    trap_frame_jump(tfr,  running_thread_stack_base()); // go to user mode
 }
