@@ -6,6 +6,7 @@
 
 #include <stddef.h>
 
+#include "process.h"
 #include "console.h"
 #include "intr.h"
 #include "memory.h"
