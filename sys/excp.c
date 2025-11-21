@@ -121,6 +121,7 @@ void handle_umode_exception(unsigned int cause, struct trap_frame* tfr) {
                     return;
                 }
                 snprintf(msgbuf, sizeof(msgbuf), "%s at %p for %p in U mode", name, tfr->sepc, (void*)csrr_stval());
+                process_exit();
                 // trap_frame_jump(tfr, running_thread_stack_base()); // recover user process if successful
                 // break;
             case RISCV_SCAUSE_ECALL_FROM_UMODE:
@@ -131,7 +132,7 @@ void handle_umode_exception(unsigned int cause, struct trap_frame* tfr) {
             default:
                 // other trap: exit the current process
                 snprintf(msgbuf, sizeof(msgbuf), "%s at %p in U mode", name, (void*)tfr->sepc);
-                // process_exit();
+                process_exit();
         }
     } else {
         snprintf(msgbuf, sizeof(msgbuf), "Exception %d at %p in U mode", cause, (void*)tfr->sepc);
