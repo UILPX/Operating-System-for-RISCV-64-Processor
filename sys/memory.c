@@ -985,7 +985,7 @@ static inline int unmap_and_free_single(void* vp){
     if(vma % PAGE_SIZE != 0) return -EINVAL;
 
     struct pte* root_tab = active_space_ptab();
-    if((root_tab[VPN2(vma)].flags & PTE_V) == 0) return 2;    // the next gigapage is not mapped
+    if((root_tab[VPN2(vma)].flags & PTE_V) == 0 || (root_tab[VPN2(vma)].flags & PTE_G) != 0) return 2;    // the next gigapage is not mapped, or it's global
     else if((root_tab[VPN2(vma)].flags & PTE_R) != 0 || (root_tab[VPN2(vma)].flags & PTE_X) != 0){
         // check for gigapage
         if((PPN1(root_tab[VPN2(vma)].ppn) != 0) || (PPN0(root_tab[VPN2(vma)].ppn) != 0))
@@ -1001,7 +1001,7 @@ static inline int unmap_and_free_single(void* vp){
     }
 
     struct pte* l1_tab = (struct pte*)pageptr(root_tab[VPN2(vma)].ppn);
-    if((l1_tab[VPN1(vma)].flags & PTE_V) == 0) return 1;      // the next megapage is not mapped
+    if((l1_tab[VPN1(vma)].flags & PTE_V) == 0 || (l1_tab[VPN1(vma)].flags & PTE_G) != 0) return 1;      // the next megapage is not mapped
     else if((l1_tab[VPN1(vma)].flags & PTE_R) != 0 || (l1_tab[VPN1(vma)].flags & PTE_X) != 0){
         // check for gigapage
         if((PPN0(l1_tab[VPN1(vma)].ppn) != 0))
@@ -1017,7 +1017,7 @@ static inline int unmap_and_free_single(void* vp){
     }
 
     struct pte* l0_tab = (struct pte*)pageptr(l1_tab[VPN1(vma)].ppn);
-    if((l0_tab[VPN0(vma)].flags & PTE_V) == 0) return 0;      // the page is not mapped
+    if((l0_tab[VPN0(vma)].flags & PTE_V) == 0 || (l0_tab[VPN0(vma)].flags & PTE_G) != 0) return 0;      // the page is not mapped
     void * pp = pageptr(l0_tab[VPN0(vma)].ppn);
     free_phys_page(pp);
     l0_tab[VPN0(vma)].flags &= ~PTE_V;
