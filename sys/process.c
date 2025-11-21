@@ -112,7 +112,7 @@ int process_exec(struct uio* exefile, int argc, char** argv) {
     tfr.sepc = (void*)entry;
     tfr.a0 = argc;
     tfr.a1 = (void*)(UMEM_END_VMA - stack_size); // a1 should be pointer to argv calculated in build_stack
-    tfr.sstatus = 0;
+    tfr.sstatus = csrr_sstatus();
     // MUST set spp/spie before sret
     tfr.sstatus |= RISCV_SSTATUS_SPIE; // enable intrs in user mode
     tfr.sstatus &= ~RISCV_SSTATUS_SPP; // set SPP = 0 
