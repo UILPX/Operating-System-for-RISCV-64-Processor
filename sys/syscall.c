@@ -68,62 +68,10 @@ static int sysuiodup(int oldfd, int newfd);
  */
 
 void handle_syscall(struct trap_frame *tfr) {
-    // in riscv, syscall is stored in a7
-    int64_t ret;
-    
-    switch (tfr->a7) {
-        case SYSCALL_EXIT:
-            ret = sysexit();
-            break;
-        case SYSCALL_EXEC:
-            ret = sysexec(tfr->a0, tfr->a1, (char**)tfr->a2);
-            break;
-        case SYSCALL_FORK:
-            ret = sysfork(tfr);
-            break;
-        case SYSCALL_WAIT:
-            ret = syswait(tfr->a0);
-            break;
-        case SYSCALL_PRINT:
-            ret = sysprint((const char*)tfr->a0);
-            break;
-        case SYSCALL_USLEEP:
-            ret = sysusleep((unsigned long)tfr->a0);
-            break;
-        case SYSCALL_FSCREATE:
-            ret = sysfscreate((const char*)tfr->a0);
-            break;
-        case SYSCALL_FSDELETE:
-            ret = sysfsdelete((const char*)tfr->a0);
-            break;
-        case SYSCALL_OPEN:
-            ret = sysopen(tfr->a0, (const char*)tfr->a1);
-            break;
-        case SYSCALL_CLOSE:
-            ret = sysclose(tfr->a0);
-            break;
-        case SYSCALL_READ:
-            ret = sysread(tfr->a0, (void*)tfr->a1, (size_t)tfr->a2);
-            break;
-        case SYSCALL_WRITE:
-            ret = syswrite(tfr->a0, (const void*)tfr->a1, (size_t)tfr->a2);
-            break;
-        case SYSCALL_FCNTL:
-            ret = sysfcntl(tfr->a0, tfr->a1, (void*)tfr->a2);
-            break;
-        case SYSCALL_PIPE:
-            ret = syspipe((int*)tfr->a0, (int*)tfr->a1);
-            break;
-        case SYSCALL_UIODUP:
-            ret = sysuiodup(tfr->a0, tfr->a1);
-            break;
-        default:
-            ret = -ENOTSUP;
-    }
+    int64_t ret = syscall(tfr);   // call dispatcher
 
-    tfr->a0 = ret; // syscall has to have return value
-    tfr->sepc += 4;
-
+    tfr->a0 = ret;                // return value
+    tfr->sepc += 4; 
 }
 
 // INTERNAL FUNCTION DEFINITIONS
@@ -137,7 +85,58 @@ void handle_syscall(struct trap_frame *tfr) {
  * @return result of syscall
  */
 
-int64_t syscall(const struct trap_frame *tfr) { return -ENOTSUP; }
+int64_t syscall(const struct trap_frame *tfr) {
+    // in riscv, syscall is stored in a7
+    switch (tfr->a7) {
+    case SYSCALL_EXIT:
+        return sysexit();
+
+    case SYSCALL_EXEC:
+        return sysexec(tfr->a0, tfr->a1, (char**)tfr->a2);
+
+    case SYSCALL_FORK:
+        return sysfork(tfr);
+
+    case SYSCALL_WAIT:
+        return syswait(tfr->a0);
+
+    case SYSCALL_PRINT:
+        return sysprint((const char*)tfr->a0);
+
+    case SYSCALL_USLEEP:
+        return sysusleep((unsigned long)tfr->a0);
+
+    case SYSCALL_FSCREATE:
+        return sysfscreate((const char*)tfr->a0);
+
+    case SYSCALL_FSDELETE:
+        return sysfsdelete((const char*)tfr->a0);
+
+    case SYSCALL_OPEN:
+        return sysopen(tfr->a0, (const char*)tfr->a1);
+
+    case SYSCALL_CLOSE:
+        return sysclose(tfr->a0);
+
+    case SYSCALL_READ:
+        return sysread(tfr->a0, (void*)tfr->a1, (size_t)tfr->a2);
+
+    case SYSCALL_WRITE:
+        return syswrite(tfr->a0, (const void*)tfr->a1, (size_t)tfr->a2);
+
+    case SYSCALL_FCNTL:
+        return sysfcntl(tfr->a0, tfr->a1, (void*)tfr->a2);
+
+    case SYSCALL_PIPE:
+        return syspipe((int*)tfr->a0, (int*)tfr->a1);
+
+    case SYSCALL_UIODUP:
+        return sysuiodup(tfr->a0, tfr->a1);
+
+    default:
+        return -ENOTSUP; 
+    }
+}
 
 /**
  * @brief Calls process exit
