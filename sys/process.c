@@ -91,10 +91,13 @@ int process_exec(struct uio* exefile, int argc, char** argv) {
     struct process* proc = proctab[0]; // pid 0 = main_proc
 
     //build new stack
-    void* stack_page = (void*)(UMEM_END_VMA - PAGE_SIZE); //umem_end_vma = top of user virt memory 
-    alloc_and_map_range((uintptr_t)stack_page, PAGE_SIZE, PTE_R | PTE_W | PTE_U);    
-    int stack_size = build_stack(stack_page, argc, argv);
+    void* phys_page = alloc_phys_page();
+    int stack_size = build_stack(phys_page, argc, argv);
     if (stack_size < 0) return stack_size;
+
+    void* stack_page = (void*)(UMEM_END_VMA - PAGE_SIZE); //umem_end_vma = top of user virt memory 
+    reset_active_mspace();
+    map_page((uintptr_t)stack_page, phys_page, PTE_R | PTE_W | PTE_U);
 
     // load elf
     void (*entry)(void); // function pointer bc that's what elf_load takes
@@ -105,8 +108,10 @@ int process_exec(struct uio* exefile, int argc, char** argv) {
     // jump to user mode by using trap
     struct trap_frame tfr;
     memset(&tfr, 0, sizeof(tfr));
-    tfr.sp = (void*)(UMEM_END_VMA - 16); // top of stack
+    tfr.sp = (void*)(UMEM_END_VMA - stack_size); // top of stack we built
     tfr.sepc = (void*)entry;
+    tfr.a0 = argc;
+    tfr.a1 = (void*)(UMEM_END_VMA - stack_size); // a1 should be pointer to argv calculated in build_stack
     tfr.sstatus = 0;
     // MUST set spp/spie before sret
     tfr.sstatus |= RISCV_SSTATUS_SPIE; // enable intrs in user mode
