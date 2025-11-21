@@ -117,20 +117,21 @@ void handle_umode_exception(unsigned int cause, struct trap_frame* tfr) {
             case RISCV_SCAUSE_STORE_PAGE_FAULT:
             case RISCV_SCAUSE_INSTR_PAGE_FAULT:
                 int success = handle_umode_page_fault(tfr, csrr_stval());
-                if (!success) {
-                    process_exit();
+                if (success) {
+                    return;
                 }
                 snprintf(msgbuf, sizeof(msgbuf), "%s at %p for %p in U mode", name, tfr->sepc, (void*)csrr_stval());
-                trap_frame_jump(tfr, running_thread_stack_base());
-                break;
+                // trap_frame_jump(tfr, running_thread_stack_base()); // recover user process if successful
+                // break;
             case RISCV_SCAUSE_ECALL_FROM_UMODE:
                 handle_syscall(tfr);
-                trap_frame_jump(tfr, running_thread_stack_base());
-                break;
+                return;
+                // trap_frame_jump(tfr, running_thread_stack_base()); // recover user process (handle_syscall)
+                // break;
             default:
                 // other trap: exit the current process
                 snprintf(msgbuf, sizeof(msgbuf), "%s at %p in U mode", name, (void*)tfr->sepc);
-                process_exit();
+                // process_exit();
         }
     } else {
         snprintf(msgbuf, sizeof(msgbuf), "Exception %d at %p in U mode", cause, (void*)tfr->sepc);

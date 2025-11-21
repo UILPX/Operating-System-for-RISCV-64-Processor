@@ -91,7 +91,8 @@ int process_exec(struct uio* exefile, int argc, char** argv) {
     struct process* proc = proctab[0]; // pid 0 = main_proc
 
     //build new stack
-    void* stack_page = (void*)(UMEM_END_VMA - PAGE_SIZE); //umem_end_vma = top of user virt memory
+    void* stack_page = (void*)(UMEM_END_VMA - PAGE_SIZE); //umem_end_vma = top of user virt memory 
+    alloc_and_map_range((uintptr_t)stack_page, PAGE_SIZE, PTE_R | PTE_W | PTE_U);    
     int stack_size = build_stack(stack_page, argc, argv);
     if (stack_size < 0) return stack_size;
 
