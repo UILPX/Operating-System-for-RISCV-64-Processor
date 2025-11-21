@@ -643,12 +643,16 @@ int validate_vptr(const void *vp, size_t len, int rwxug_flags) {
     if(vp == NULL) return -EINVAL;
     uintptr_t vma = (uintptr_t)vp;
     if(wellformed(vma) == 0) return -EINVAL;
-    if(vma % PAGE_SIZE != 0) return -EINVAL;
+    //if(vma % PAGE_SIZE != 0) return -EINVAL;
     if(vma + len < vma) return -EINVAL;
 
-    void * vp_start = (void*)vp;
-    size_t len_left = len;
+    void * vp_start = (void*)ROUND_DOWN(vma, PAGE_SIZE);
+    long len_left = len;
+    if(vma % PAGE_SIZE != 0){
+        len_left += vma - (uintptr_t)vp_start;
+    }
     uint8_t flag_mask = PTE_R|PTE_W|PTE_X|PTE_U|PTE_G;
+
     while(len_left > 0){
         int mode = validate_vptr_single(vp_start, rwxug_flags, flag_mask);
         if(mode < 0) return -EINVAL;
@@ -693,7 +697,7 @@ int validate_vstr(const char *vs, int rug_flags) {
             page_end = (void*)ROUND_UP((uintptr_t)vs_start, MEGA_SIZE);
         }
         for(int idx = 0; idx < page_remain; idx++){
-            if(vs_start[idx] == 0) return 0;
+            if(vs_start[idx] == '\0') return 0;
         }
         vs_start = page_end;
     }
@@ -708,7 +712,7 @@ int validate_vstr(const char *vs, int rug_flags) {
         
         // read through to find the end of char
         for(int idx = 0; idx < size; idx++){
-            if(vs_start[idx] == 0) return 0;
+            if(vs_start[idx] == '\0') return 0;
         }
         vs_start += size;
     }
