@@ -244,11 +244,13 @@ int elf_load(struct uio* uio, void (**eptr)(void)) {
         if(readcheck < 0) return -EIO;
         // allocate and map the user range memory for the program
         // calculate flags
-        int rwxug_flags = PTE_U;
-        if(program_header.p_flags & PF_R) rwxug_flags |= PTE_R;
-        if(program_header.p_flags & PF_W) rwxug_flags |= PTE_W;
+        int rwxug_flags = PTE_R | PTE_W | PTE_U ;
+        //if(program_header.p_flags & PF_R) rwxug_flags |= PTE_R;
+        //if(program_header.p_flags & PF_W) rwxug_flags |= PTE_W;
         if(program_header.p_flags & PF_X) rwxug_flags |= PTE_X;
         void * vp = alloc_and_map_range(program_header.p_vaddr, program_header.p_memsz, rwxug_flags);
+        //void* pp = alloc_phys_pages(ROUND_UP(program_header.p_memsz, PAGE_SIZE)/PAGE_SIZE);
+        //map_range(program_header.p_vaddr, program_header.p_memsz, pp, rwxug_flags);
         // load the program
         readcheck = uio_read(uio, vp, program_header.p_filesz);
         if(readcheck != program_header.p_filesz) return -EIO;
