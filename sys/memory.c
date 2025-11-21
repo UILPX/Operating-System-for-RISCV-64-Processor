@@ -638,7 +638,7 @@ void unmap_and_free_range(void *vp, size_t size) {
     return;
 }
 
-int validate_vptr(const void *vp, size_t len, int rwxug_flags) {
+int validate_vptr(const void *vp, size_t len, int rwxu_flags) {
     // FIXME
     if(vp == NULL) return -EINVAL;
     uintptr_t vma = (uintptr_t)vp;
@@ -651,10 +651,10 @@ int validate_vptr(const void *vp, size_t len, int rwxug_flags) {
     if(vma % PAGE_SIZE != 0){
         len_left += vma - (uintptr_t)vp_start;
     }
-    uint8_t flag_mask = PTE_R|PTE_W|PTE_X|PTE_U|PTE_G;
+    uint8_t flag_mask = PTE_R|PTE_W|PTE_X|PTE_U;
 
     while(len_left > 0){
-        int mode = validate_vptr_single(vp_start, rwxug_flags, flag_mask);
+        int mode = validate_vptr_single(vp_start, rwxu_flags, flag_mask);
         if(mode < 0) return -EINVAL;
         if(mode == 2){
             // gigapage
