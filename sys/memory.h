@@ -142,7 +142,7 @@ extern void unmap_and_free_range(void* vp, size_t size);
  * @param rwxug_flags Flags to check pages in range for
  * @return 0 on success; error on malformed pointer, unmapped page, or mismatching flags
  */
-extern int validate_vptr(const void* vp, size_t len, int rwxug_flags);
+extern int validate_vptr(const void* vp, size_t len, int rwxu_flags);
 
 /**
  * @brief Checks that pointer is wellformed and the given string is valid. Since the length
