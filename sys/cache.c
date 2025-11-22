@@ -205,7 +205,7 @@ void cache_release_block(struct cache* cache, void* pblk, int dirty) {
         // cache could use this block to place new block
         condition_broadcast(&cache->all_block_using);
     }
-    blkptr->dirty = dirty;
+    if(blkptr->dirty != 1) blkptr->dirty = dirty;
 }
 
 /**
