@@ -88,11 +88,12 @@ int process_exec(struct uio* exefile, int argc, char** argv) {
     // clear currently running process memory/stack, replace with new executable
     // currently all user processes share the same memory space
     assert(procmgr_initialized);
-    struct process* proc = proctab[0]; // pid 0 = main_proc
+    //struct process* proc = proctab[0]; // pid 0 = main_proc
 
     //build new stack
     void* phys_page = alloc_phys_page();
     int stack_size = build_stack(phys_page, argc, argv);
+    uintptr_t* user_argv = (uintptr_t*)(UMEM_END_VMA - stack_size);
     if (stack_size < 0) return stack_size;
 
     void* stack_page = (void*)(UMEM_END_VMA - PAGE_SIZE); //umem_end_vma = top of user virt memory 
@@ -110,8 +111,8 @@ int process_exec(struct uio* exefile, int argc, char** argv) {
     memset(&tfr, 0, sizeof(tfr));
     tfr.sp = (void*)(UMEM_END_VMA - stack_size); // top of stack we built
     tfr.sepc = (void*)entry;
-    tfr.a0 = argc;
-    tfr.a1 = (void*)(UMEM_END_VMA - stack_size); // a1 should be pointer to argv calculated in build_stack
+    tfr.a0 = (long)argc;
+    tfr.a1 = (long)user_argv; // a1 should be pointer to argv calculated in build_stack
     tfr.sstatus = csrr_sstatus();
     // MUST set spp/spie before sret
     tfr.sstatus |= RISCV_SSTATUS_SPIE; // enable intrs in user mode
@@ -174,6 +175,7 @@ void process_exit(void) {
     // reminder: everything shares the same memory space for now (main_proc.mtag)
 
     struct process* proc = proctab[0];
+    discard_active_mspace();
 
     for (int i = 0; i < PROCESS_UIOMAX; i++){
         if (proc->uiotab[i]) { // if uio exists

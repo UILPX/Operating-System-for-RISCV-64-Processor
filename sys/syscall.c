@@ -199,7 +199,7 @@ int syswait(int tid) {
  */
 
 int sysprint(const char *msg) { 
-    int ret = validate_vstr(msg, 0);
+    int ret = validate_vstr(msg, PTE_R | PTE_U);
     if (ret < 0) return ret;
     kprintf("%s", msg);
     return 0;
@@ -235,7 +235,7 @@ int sysfscreate(const char *path) {
     int return_code;
 
     // validate the current path
-    return_code = validate_vstr(path, 0);
+    return_code = validate_vstr(path, PTE_R | PTE_U);
     if (return_code < 0) return return_code;
 
     // copy the path into kernel mem
@@ -272,7 +272,7 @@ int sysfsdelete(const char *path) {
     int return_code;
 
     // validate the current path
-    return_code = validate_vstr(path, 0);
+    return_code = validate_vstr(path, PTE_R | PTE_U);
     if (return_code < 0) return return_code;
 
     // copy the path into kernel mem
@@ -311,7 +311,7 @@ int sysopen(int fd, const char *path) {
     if(!proc) return -EINVAL;
 
     // validate the current path
-    return_code = validate_vstr(path, 0);
+    return_code = validate_vstr(path, PTE_R | PTE_U);
     if (return_code < 0) return return_code;
 
     // copy the path into kernel mem
@@ -398,6 +398,9 @@ long sysread(int fd, void *buf, size_t bufsz) {
     if (fd < 0 || fd >= PROCESS_UIOMAX) return -EBADFD;
     if (proc->uiotab[fd] == NULL) return -EBADFD;
     if(buf == NULL || bufsz == 0) return -EINVAL;
+
+    int return_code = validate_vptr(buf, bufsz, PTE_W | PTE_U); // W because kernel is writing into buffer
+    if (return_code < 0) return return_code;
     
     return uio_read(proc->uiotab[fd], buf, bufsz);
 }
@@ -418,6 +421,9 @@ long syswrite(int fd, const void *buf, size_t len) {
     if (fd < 0 || fd >= PROCESS_UIOMAX) return -EBADFD;
     if (proc->uiotab[fd] == NULL) return -EBADFD;
     if(buf == NULL || len == 0) return -EINVAL;
+
+    int return_code = validate_vptr(buf, len, PTE_W | PTE_U); // W because kernel is writing into buffer
+    if (return_code < 0) return return_code;
 
     return uio_write(proc->uiotab[fd], buf, len);
 }
