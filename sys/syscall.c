@@ -395,10 +395,11 @@ int sysclose(int fd) {
 
 long sysread(int fd, void *buf, size_t bufsz) { 
     struct process * proc = proctab[0];
-    if (fd < 0 || fd >= PROCESS_UIOMAX) return -EBADFD;
+    if (fd < 0 || fd >= PROCESS_UIOMAX) return -EBADFD; // validate file desc
     if (proc->uiotab[fd] == NULL) return -EBADFD;
     if(buf == NULL || bufsz == 0) return -EINVAL;
 
+    // validate buffer
     int return_code = validate_vptr(buf, bufsz, PTE_W | PTE_U); // W because kernel is writing into buffer
     if (return_code < 0) return return_code;
     
@@ -418,11 +419,12 @@ long sysread(int fd, void *buf, size_t bufsz) {
 
 long syswrite(int fd, const void *buf, size_t len) { 
     struct process * proc = proctab[0];
-    if (fd < 0 || fd >= PROCESS_UIOMAX) return -EBADFD;
+    if (fd < 0 || fd >= PROCESS_UIOMAX) return -EBADFD; // validate file desc
     if (proc->uiotab[fd] == NULL) return -EBADFD;
     if(buf == NULL || len == 0) return -EINVAL;
 
-    int return_code = validate_vptr(buf, len, PTE_W | PTE_U); // W because kernel is writing into buffer
+    // validate buffer
+    int return_code = validate_vptr(buf, len, PTE_R | PTE_U); // R because kernel reads from buffer
     if (return_code < 0) return return_code;
 
     return uio_write(proc->uiotab[fd], buf, len);
@@ -468,4 +470,22 @@ int syspipe(int *wfdptr, int *rfdptr) { return 0; } // cp3
  * descriptor
  */
 
-int sysuiodup(int oldfd, int newfd) { return 0; }
+int sysuiodup(int oldfd, int newfd) { 
+    struct process* proc = proctab[0];
+    if (oldfd < 0 || oldfd > PROCESS_UIOMAX) return -EBADFD;
+    if (newfd < 0 || newfd > PROCESS_UIOMAX) return -EBADFD;
+    if (proc->uiotab[oldfd] == NULL) return -EBADFD;
+
+    if (oldfd == newfd) return newfd;
+
+    if (proc->uiotab[newfd] != NULL) { // make sure to clear if it already exists
+        uio_close(proc->uiotab[newfd]);
+        proc->uiotab[newfd] = NULL; 
+    }
+    
+    //duplicate fd and increment refcnt
+    proc->uiotab[newfd] = proc->uiotab[oldfd];
+    uio_addref(proc->uiotab[newfd]);
+
+    return newfd;
+}
