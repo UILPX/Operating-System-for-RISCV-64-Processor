@@ -457,7 +457,8 @@ void reset_active_mspace(void) {
 mtag_t discard_active_mspace(void) {
     // FIXME
     reset_active_mspace();
-    switch_mspace(main_mtag);
+    if(active_mspace() != main_mtag)
+        switch_mspace(main_mtag);
     return main_mtag;
 }
 
