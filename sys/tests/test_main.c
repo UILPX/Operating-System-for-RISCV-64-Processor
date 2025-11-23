@@ -19,7 +19,8 @@
 #include "error.h"
 #include "cache.h"
 #include "dev/ramdisk.h"
-
+#include "memory.h"
+#include "process.h"
 // include testsuite(s)
 #include "testsuite_1.h"
 
@@ -41,11 +42,12 @@ static void mount_cdrive(void); // mount primary storage device ("C drive")
 
 void main(void) {
     extern char _kimg_end[]; // provided by kernel.ld
+    memory_init();
     console_init();
     intrmgr_init();
     devmgr_init();
     thrmgr_init();
-    heap_init(_kimg_end, RAM_END);
+    //heap_init(_kimg_end, RAM_END);
 
     attach_devices();
 
@@ -55,6 +57,7 @@ void main(void) {
 
     mount_cdrive();
 
+    procmgr_init();
     // Run the testsuite
     run_testsuite_1();
 }
