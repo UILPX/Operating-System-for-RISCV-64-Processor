@@ -168,6 +168,7 @@ static inline int set_flag_single(const void* vp, uint8_t flags, uint8_t flagmas
 static inline int unmap_and_free_single(void* vp);
 static inline int validate_vptr_single(const void* vp, uint8_t flags, uint8_t flagmask);
 static inline int check_flags(uint8_t flag1, uint8_t flag2, uint8_t mask);
+static inline int soft_check_flags(uint8_t check_flag, uint8_t answer_flag, uint8_t mask);
 static inline uint8_t set_flags(uint8_t given, uint8_t tar, uint8_t mask);
 static inline void free_path_table(uintptr_t vma);
 static inline void coalesce_insert(struct page_chunk* pc);
@@ -1043,7 +1044,7 @@ static inline int validate_vptr_single(const void* vp, uint8_t flags, uint8_t fl
         else{
             // valid gigapage
             // check for fleg
-            if(check_flags(root_tab[VPN2(vma)].flags, flags, flagmask) != 1) return -EINVAL;
+            if(soft_check_flags(root_tab[VPN2(vma)].flags, flags, flagmask) != 1) return -EINVAL;
             return 2;
         }
     }
@@ -1058,7 +1059,7 @@ static inline int validate_vptr_single(const void* vp, uint8_t flags, uint8_t fl
         else{
             // valid megapage
             // check for fleg
-            if(check_flags(l1_tab[VPN1(vma)].flags, flags, flagmask) != 1) return -EINVAL;
+            if(soft_check_flags(l1_tab[VPN1(vma)].flags, flags, flagmask) != 1) return -EINVAL;
             return 1;
         }
     }
@@ -1066,7 +1067,7 @@ static inline int validate_vptr_single(const void* vp, uint8_t flags, uint8_t fl
     struct pte* l0_tab = (struct pte*)pageptr(l1_tab[VPN1(vma)].ppn);
     if((l0_tab[VPN0(vma)].flags & PTE_V) == 0) return -EINVAL;
     // check for fleg
-    if(check_flags(l0_tab[VPN0(vma)].flags, flags, flagmask) != 1) return -EINVAL;
+    if(soft_check_flags(l0_tab[VPN0(vma)].flags, flags, flagmask) != 1) return -EINVAL;
     return 0;
 }
 
@@ -1079,6 +1080,22 @@ static inline int check_flags(uint8_t flag1, uint8_t flag2, uint8_t mask){
         if((mask & bit_mask) != 0){
             // this bit needs to be checked
             if((flag1 & bit_mask) != (flag2 & bit_mask)) return 0;
+        }
+    }
+
+    return 1;
+}
+
+// based on the mask check if two flags on answer_flag 1s
+// a 1 bit in mask means that place needs to be checked
+// i.e. only check the bits that are 1 in answer_flag
+// return 1 if matches, 0 if not
+static inline int soft_check_flags(uint8_t check_flag, uint8_t answer_flag, uint8_t mask){
+    for(int i = 0; i < 8; i++){
+        uint8_t bit_mask = 1 << i;
+        if((mask & bit_mask) != 0 && (answer_flag & bit_mask) != 0){
+            // this bit needs to be checked
+            if((check_flag & bit_mask) == 0) return 0;
         }
     }
 
