@@ -38,6 +38,9 @@ OBJS = \
 	dev/viorng.o \
 	dev/vioblk.o \
 	dev/ramdisk.o \
+	memory.o \
+	process.o \
+	syscall.o \
 
 
 CFLAGS = -Wall -Werror=implicit-function-declaration
@@ -109,7 +112,7 @@ debug: kernel.elf
 ################################TEST_MAIN.C#################################
 
 # Add more test objects or test suites
-TEST_SUITE_OBJS = tests/testsuite_1.o
+TEST_SUITE_OBJS = tests/testsuite_1.o tests/testsuite_2.o
 TEST_OBJS = $(TEST_SUITE_OBJS) $(OBJS)
 
 test-kernel.elf: $(TEST_OBJS) tests/test_main.o blob.o
