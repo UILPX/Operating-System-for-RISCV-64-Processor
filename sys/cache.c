@@ -95,6 +95,8 @@ int create_cache(struct storage* disk, struct cache** cptr) {
 int cache_get_block(struct cache* cache, unsigned long long pos, void** pptr) {
     // FIXME
     // null pointer check
+    // uint32_t watchpoint = pos / 512;
+    // kprintf("getting block = %u", watchpoint);
     if(cache == NULL) return -EINVAL;
     if(pptr == NULL) return -EINVAL;
     // alignment check
@@ -205,7 +207,11 @@ void cache_release_block(struct cache* cache, void* pblk, int dirty) {
         // cache could use this block to place new block
         condition_broadcast(&cache->all_block_using);
     }
-    if(blkptr->dirty != 1) blkptr->dirty = dirty;
+    if(dirty){
+            blkptr->dirty = 1;
+    }
+
+    //cache_restore_block(cache, blkptr);
 }
 
 /**
