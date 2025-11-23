@@ -514,7 +514,7 @@ int ktfs_create(struct filesystem* fs, const char* name) {//创建多个文件�
     struct ktfs_inode_block * inode_blk = (struct ktfs_inode_block *)block;
     struct ktfs_inode * inode = &inode_blk->inodes[iidx];
 
-    //memset(inode, 0, sizeof(struct ktfs_inode));//注意这个地方的清零，是所有都清但是没有把indirect和dindirect分配
+    memset(inode, 0, sizeof(struct ktfs_inode));//注意这个地方的清零，是所有都清但是没有把indirect和dindirect分配
 
     cache_release_block(kfs->cache, block, 1);//放回去好grow dentry，不过创建文件确实应该是0，问题应该在write
 
@@ -597,6 +597,18 @@ int ktfs_delete(struct filesystem* fs, const char* name) {
     struct uio * uio;
     int err;
 
+    //应该先check是不是已经打开了，如果已经打开了就不重复打开还是直接关闭？
+
+    struct ktfs_file * curr = kfs->files;
+    
+    while(curr != NULL){//check existing file
+        if(strcmp(name, curr->dentry.name) == 0){
+            kprintf("try to delete opened file");
+            return -EACCESS;
+        }
+        curr = curr->next;
+    }
+
     //open the file first
     err = ktfs_open(fs, name, &uio);
     if(err != 0) return err;
@@ -613,6 +625,8 @@ int ktfs_delete(struct filesystem* fs, const char* name) {
     struct ktfs_inode_block * inode_block = (struct ktfs_inode_block *)block;
     struct ktfs_inode inode = inode_block->inodes[iidx];
     cache_release_block(kfs->cache, block, 0);
+
+    //要不在这把inode直接删了
 
     uint32_t total_blk = ROUND_UP(inode.size, blksz) / blksz;
 
@@ -702,9 +716,9 @@ int ktfs_delete(struct filesystem* fs, const char* name) {
     err = remove_dentry(kfs, name);
     if(err){ktfs_close(uio); return err;}
     
-    //store all changes
-    cache_flush(kfs->cache);
-    if(err) return err;
+    //store all changes (cache bug fixed)
+    // cache_flush(kfs->cache);
+    // if(err) return err;
 
     //call close to close the file
     ktfs_close(uio);
@@ -916,9 +930,10 @@ static int remove_dentry(struct ktfs_fs * kfs, const char * name){
     struct ktfs_inode root_inode = inode_block->inodes[iidx];
     cache_release_block(kfs->cache, block, 0);
     
+    uint32_t densz = KTFS_DENSZ;
 
     //calculate number of files
-    uint32_t num_dentries = (root_inode.size / KTFS_DENSZ); //-1 removed
+    uint32_t num_dentries = (root_inode.size / densz); //-1 removed
     //loop to find dentry
     struct ktfs_dir_entry dentry;
     int found = 0;
@@ -929,16 +944,20 @@ static int remove_dentry(struct ktfs_fs * kfs, const char * name){
         if(err) return err;
         if(strcmp(dentry.name, name) == 0){found = 1; break;}
     }
-    if(found == 0) return 0;//if not fount, just return
+    if(found == 0){kprintf("didn't find file to delete"); return -ENOENT;}//if not fount, just return
     
     struct ktfs_dir_entry last_dentry;
-    //read the last dentry
-    err = read_dentry(kfs, num_dentries - 1, &last_dentry);
-    if(err) return err;
+
+    //check if the last one
+    if(i != num_dentries - 1){
+        //read the last dentry
+        err = read_dentry(kfs, num_dentries - 1, &last_dentry);//remove a -1
+        if(err) return err;
     
-    //write the last to its pos
-    err = write_dentry(kfs, i, &last_dentry);
-    if(err) return err;
+        //write the last to its pos
+        err = write_dentry(kfs, i, &last_dentry);
+        if(err) return err;
+    }
 
     //decrease size by 1
     err = cache_get_block(kfs->cache, blk2pos(root_inode_block_pos), &block);
@@ -1084,7 +1103,7 @@ static int ktfs_grow_inode_blocks(struct ktfs_fs * kfs, uint32_t inode_num, uint
                 cache_release_block(kfs->cache, block, 1);
                 return err;
             }
-            //memset(ind_block, 0, blksz);
+            memset(ind_block, 0, blksz);
             cache_release_block(kfs->cache, ind_block, 1);
         }
 
@@ -1095,7 +1114,7 @@ static int ktfs_grow_inode_blocks(struct ktfs_fs * kfs, uint32_t inode_num, uint
         //then allocate new datablock
         for(uint32_t i = 0; i < add_count; i++){
             uint32_t empty_blk;
-            void * data_block;
+            //void * data_block;
 
             err = getemptyblock(kfs, &empty_blk);
             if(err){
@@ -1171,7 +1190,7 @@ static int ktfs_grow_inode_blocks(struct ktfs_fs * kfs, uint32_t inode_num, uint
                         cache_release_block(kfs->cache, block, 1);
                         return err;
                     }
-                    //memset(d1blk, 0, blksz);
+                    memset(d1blk, 0, blksz);
                     cache_release_block(kfs->cache, d1blk, 1);
                 }
 
@@ -1205,7 +1224,7 @@ static int ktfs_grow_inode_blocks(struct ktfs_fs * kfs, uint32_t inode_num, uint
                         cache_release_block(kfs->cache, block, 1);
                         return err;
                     }
-                    //memset(d2blk, 0, blksz);
+                    memset(d2blk, 0, blksz);
                     cache_release_block(kfs->cache, d2blk, 1);
                 }else{//relase block if no change needed!!!
                     cache_release_block(kfs->cache, d1blk, 0);
