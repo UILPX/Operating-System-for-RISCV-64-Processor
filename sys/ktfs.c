@@ -880,6 +880,8 @@ static int write_dentry(struct ktfs_fs *kfs, uint32_t idx, struct ktfs_dir_entry
     uint32_t dnum = KTFS_DNUM;
     uint32_t block_idx = idx / dnum;
     uint32_t entry_idx = idx % dnum;
+    uint32_t densz = KTFS_DENSZ;
+    uint32_t curr_dentry_num = root_inode->size / densz;
 
     //helper to get right block
     uint32_t blknum;
@@ -904,10 +906,10 @@ static int write_dentry(struct ktfs_fs *kfs, uint32_t idx, struct ktfs_dir_entry
 
     cache_release_block(kfs->cache, block, 1);
     //grow dentry
-    root_inode->size += KTFS_DENSZ;
+    if(idx == curr_dentry_num){//remove also call this, but dont change densz when remove!!!
+        root_inode->size += KTFS_DENSZ;
+    }
     cache_release_block(kfs->cache, iblock,1);
-
-
 
     //err = cache_flush(kfs->cache);//这里还没release吗
     //if(err) return err;
