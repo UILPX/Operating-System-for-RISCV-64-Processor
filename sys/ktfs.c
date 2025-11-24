@@ -1,4 +1,4 @@
-/*! @file ktfs.c‌‌‍‍‌‍⁠‌‌​‌‌‌⁠‍‌‌​⁠‍‌‌‌‍​⁠‍‌‌‍⁠​‌‌‍‌​⁠​‍‌‌‌‌‌⁠‍‍‌​⁠⁠‌‌‌​‌​‌‍‌‍‌‍‌‌‍‍​⁠​⁠‌​‍‍‌⁠‌‍‌‍‌​‌‌‍​‌​​‍‌‍‌‍‌​⁠‌‌‍‍‍‌‌‌‌​⁠⁠‌
+/*! @file ktfs.c
     @brief KTFS Implementation.
     @copyright Copyright (c) 2024-2025 University of Illinois
 
@@ -384,7 +384,7 @@ long ktfs_fetch(struct uio* uio, void* buf, unsigned long len) {
  * @return Number of bytes written from the buffer to the file system if sucessful, negative error
  * code if error
  */
-long ktfs_store(struct uio* uio, const void* buf, unsigned long len) {//单个大文件的错误应该在这里
+long ktfs_store(struct uio* uio, const void* buf, unsigned long len) {
     // FIXME
     //convert to file
     if(uio == NULL || buf == NULL || len == 0) return -EINVAL;
@@ -486,7 +486,7 @@ long ktfs_store(struct uio* uio, const void* buf, unsigned long len) {//单个�
  * @param name The name of the file
  * @return 0 if successful, negative error code if error
  */
-int ktfs_create(struct filesystem* fs, const char* name) {//创建多个文件的错误应该在这里
+int ktfs_create(struct filesystem* fs, const char* name) {
     // FIXME
     if(fs == NULL || name == NULL) return -EINVAL;
     //convert fs to kfs
@@ -514,11 +514,11 @@ int ktfs_create(struct filesystem* fs, const char* name) {//创建多个文件�
     struct ktfs_inode_block * inode_blk = (struct ktfs_inode_block *)block;
     struct ktfs_inode * inode = &inode_blk->inodes[iidx];
 
-    memset(inode, 0, sizeof(struct ktfs_inode));//注意这个地方的清零，是所有都清但是没有把indirect和dindirect分配
+    memset(inode, 0, sizeof(struct ktfs_inode));//zero the inode
 
-    cache_release_block(kfs->cache, block, 1);//放回去好grow dentry，不过创建文件确实应该是0，问题应该在write
+    cache_release_block(kfs->cache, block, 1);
 
-    //set size = 0; 已经设置了
+    //set size = 0;
 
     //get root inode
     iblk = kfs->sb.root_directory_inode / inum;
@@ -532,16 +532,16 @@ int ktfs_create(struct filesystem* fs, const char* name) {//创建多个文件�
 
     uint32_t densz = KTFS_DENSZ;
 
-    //set new size 应该还需要根据增加的dentry分配新的块，不过inode是固定的，还需要增加吗
-    uint32_t old_count = inode->size / densz;//这里不用round是因为他就应该是正好的倍数
+    //set new size
+    uint32_t old_count = inode->size / densz;//no round here becasue it should always be devidable
     uint32_t root_inum = kfs->sb.root_directory_inode;
 
     cache_release_block(kfs->cache, block, 0);//free before grow dentry
 
-    err = ktfs_grow_dentry(kfs, root_inum, old_count + 1);//给dentry文件增加大小
+    err = ktfs_grow_dentry(kfs, root_inum, old_count + 1);//increase dentry file
     if(err) return err;
 
-    //拿root inode来写dentry
+    //get root to write dentry
     err = cache_get_block(kfs->cache, blk2pos(iblk + kfs->inodeblock_offset), &block);
     if(err) return err;
     inode_blk = (struct ktfs_inode_block *)block;
@@ -551,7 +551,7 @@ int ktfs_create(struct filesystem* fs, const char* name) {//创建多个文件�
     struct ktfs_dir_entry new_dir;
     new_dir.inode = inode_num;
 
-    if(strlen(name) > KTFS_MAX_FILENAME_LEN){//--------------------写入文件名也可能有点问题        
+    if(strlen(name) > KTFS_MAX_FILENAME_LEN){
         kprintf("exceeding max file name len");
         return -EINVAL;
     }
@@ -565,10 +565,8 @@ int ktfs_create(struct filesystem* fs, const char* name) {//创建多个文件�
 
     //kprintf("inode num = %d file name = %s\n",new_dir.inode, new_dir.name);
 
-    //inode没有写回去
-
     //call dentry helper
-    err = write_dentry(kfs, old_count, &new_dir);//这里写入的是对的dentry吗
+    err = write_dentry(kfs, old_count, &new_dir);
     if(err){
         cache_release_block(kfs->cache, block, 0);
         return err;
@@ -597,7 +595,7 @@ int ktfs_delete(struct filesystem* fs, const char* name) {
     struct uio * uio;
     int err;
 
-    //应该先check是不是已经打开了，如果已经打开了就不重复打开还是直接关闭？
+    //check if file is open
 
     struct ktfs_file * curr = kfs->files;
     
@@ -625,8 +623,6 @@ int ktfs_delete(struct filesystem* fs, const char* name) {
     struct ktfs_inode_block * inode_block = (struct ktfs_inode_block *)block;
     struct ktfs_inode inode = inode_block->inodes[iidx];
     cache_release_block(kfs->cache, block, 0);
-
-    //要不在这把inode直接删了
 
     uint32_t total_blk = ROUND_UP(inode.size, blksz) / blksz;
 
@@ -684,7 +680,7 @@ int ktfs_delete(struct filesystem* fs, const char* name) {
         }
         
     }
-    //一定不能乱清理bit，比如把sb给清空了
+    //becarefule not to delte sb
     if(inode.indirect != 0){
         err = clear_data_bitmap(kfs,inode.indirect);//release indirect
         if(err){ktfs_close(uio); return err;}
@@ -712,7 +708,7 @@ int ktfs_delete(struct filesystem* fs, const char* name) {
     err = clear_inode_bitmap(kfs, inode_num);
     if(err){ktfs_close(uio); return err;}
 
-    //remove dentry, !!!change dentry size, must continus 这里不一定有问题，删除的时候残留不少，但也是因为删除block的时候不一定清空了内容
+    //remove dentry, !!!change dentry size, must continus, err becasue dentry size is increaseing in write
     err = remove_dentry(kfs, name);
     if(err){ktfs_close(uio); return err;}
     
@@ -911,7 +907,7 @@ static int write_dentry(struct ktfs_fs *kfs, uint32_t idx, struct ktfs_dir_entry
     }
     cache_release_block(kfs->cache, iblock,1);
 
-    //err = cache_flush(kfs->cache);//这里还没release吗
+    //err = cache_flush(kfs->cache);
     //if(err) return err;
     return 0;
 }
@@ -1031,7 +1027,7 @@ static int getempty(struct ktfs_fs * kfs, uint32_t base_blk, uint32_t end_blk, u
 static int getemptyblock(struct ktfs_fs * kfs, uint32_t * blknum){
     int err = getempty(kfs, kfs->bitmapblock_offset, kfs->inodeblock_offset, blknum);
     if(err) return -ENODATABLKS;
-    *blknum -= kfs->datablock_offset;//turn to datablock offset全局到局部
+    *blknum -= kfs->datablock_offset;//turn to datablock offset
     return 0;
 }
 
@@ -1086,7 +1082,7 @@ static int ktfs_grow_inode_blocks(struct ktfs_fs * kfs, uint32_t inode_num, uint
         //first allocate indirect or dindirect block if needed
 
         //case need allocate indirect
-        if(old_blocks <= direct_cnt && new_blocks > direct_cnt){//&& inode->indirect == 0 我觉得不需要检测0
+        if(old_blocks <= direct_cnt && new_blocks > direct_cnt){//&& inode->indirect == 0
             uint32_t ind_blk;
             void * ind_block;
 
@@ -1284,7 +1280,7 @@ static int ktfs_grow_inode_blocks(struct ktfs_fs * kfs, uint32_t inode_num, uint
 }
 
 
-//grow file 记得检查不能超出max file size
+//grow file, check less than max file size
 static int ktfs_grow_file(struct ktfs_file * file, uint32_t new_size){
     struct ktfs_fs * kfs = file->fs;
     uint32_t old_size = file->size;
