@@ -170,7 +170,9 @@ int sysexec(int fd, int argc, char **argv) {
  * @return result of process_fork
  */
 
-int sysfork(const struct trap_frame *tfr) { return 0; } // cp3
+int sysfork(const struct trap_frame *tfr) { 
+    return process_fork(tfr);
+} // cp3
 
 /**
  * @brief Sleeps till a specified child process completes
@@ -218,7 +220,7 @@ int sysusleep(unsigned long us) {
     if (us == 0) return 0;
     // need to fill out
     struct alarm al;
-    alarm_init(&al, "syusleep");
+    alarm_init(&al, "sysusleep");
     alarm_sleep_us(&al, us);
     return 0;
 }
@@ -530,8 +532,8 @@ int syspipe(int *wfdptr, int *rfdptr) {
 
 int sysuiodup(int oldfd, int newfd) { 
     struct process* proc = proctab[0];
-    if (oldfd < 0 || oldfd > PROCESS_UIOMAX) return -EBADFD;
-    if (newfd < 0 || newfd > PROCESS_UIOMAX) return -EBADFD;
+    if (oldfd < 0 || oldfd >= PROCESS_UIOMAX) return -EBADFD;
+    if (newfd < 0 || newfd >= PROCESS_UIOMAX) return -EBADFD;
     if (proc->uiotab[oldfd] == NULL) return -EBADFD;
 
     if (oldfd == newfd) return newfd;

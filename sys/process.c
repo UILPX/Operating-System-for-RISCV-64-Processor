@@ -54,7 +54,7 @@ static void fork_func(struct condition* forked, struct trap_frame* tfr);
 // INTERNAL GLOBAL VARIABLES
 //
 
-// creating static allocation arrays
+// creating static allocation arrays -- UNUSED for cp3
 static struct process proc_storage[NPROC];
 static struct trap_frame tfr_storage[NPROC];
 
@@ -128,8 +128,8 @@ int process_fork(const struct trap_frame* tfr) { // tfr belongs to parent proces
     // create new struct for child, copy parent i/o objs, spawn new thread for child (except,for cp2, there's only one kernel thread)
     // use parent's trap frame to return to u mode (tell parent it's done w/ trap frame)
     assert(procmgr_initialized);
-    struct process * parent = proctab[0]; // main_proc
-
+    struct process * parent = running_thread_process();// changed for cp3
+    
     int slot = -1;
     for (int i = 0; i < NPROC; i++){
         if (!proctab[i]) {
@@ -139,26 +139,50 @@ int process_fork(const struct trap_frame* tfr) { // tfr belongs to parent proces
     } // check for empty slots
     if (slot < 0) return -EMPROC;
     
-    struct process * child = &proc_storage[slot]; // just use static allocation since only 1 mem space??? dont use malloc bc we already know max size (NPROC)
-    child->tid = running_thread();
-    child->mtag = parent->mtag;
-    for(int i = 0; i < PROCESS_UIOMAX; i++){
-        child->uiotab[i] = parent->uiotab[i]; // copy uio pointers
+    struct process * child = kcalloc(1, sizeof(struct process)); // no more static allocation
+    if (!child) return -ENOMEM;
+    child->pid = slot;
+    child->mtag = clone_active_mspace(); // changed for cp3
+    if (!child->mtag){
+        kfree(child); // child can't run 
+        return -ENOMEM;
     }
-    struct trap_frame* child_tfr = &tfr_storage[slot];
-    if (!child_tfr) return -ENOMEM;
+
+    for(int i = 0; i < PROCESS_UIOMAX; i++){ // duplicate parent's file descriptors
+        if (parent->uiotab[i]) { // quick check
+            child->uiotab[i] = parent->uiotab[i]; 
+            uio_addref(child->uiotab[i]); // increment refcnt to avoid dangling pointer
+        }
+    }
+
+    // copy trap frame
+    struct trap_frame * child_tfr = kmalloc(sizeof(struct trap_frame)); // changed for cp3
+    if (!child_tfr) {
+        kfree(child);
+        return -ENOMEM;
+    } 
     *child_tfr = *tfr;
-    child_tfr->a0 = 0;
+    child_tfr->a0 = 0; // return 0 to child
 
-    proctab[slot] = child;
+    proctab[slot] = child; // add child to process table
 
-    // dummy condition for cp2 to keep fork_func from crashing
+    //spawn a new thread for the child -- fork_func is the entry point
     struct condition fork_done;
     condition_init(&fork_done, "fork_done");
+    // pass a FUNCTION POINTER, don't call the actual fork_func function
+    int child_tid = spawn_thread("child", (void(*)(void))fork_func, &fork_done, child_tfr); // arguments are passed as a0 and a1 when thread created
+    if (child_tid < 0){
+        proctab[slot] = NULL;
+        kfree(child_tfr);
+        free_mspace(child->mtag);
+        kfree(child);
+        return child_tid;
+    }
+    thread_set_process(child_tid, child); // link them together
+    child->tid = child_tid;
 
-    fork_func(&fork_done, child_tfr); // technically, there's no thread to wait since parent/child have same thread
-
-    return 0; // return 0 on success
+    //condition_wait(&fork_done); // not needed??
+    return child->tid; // return tid to the parent
 }
 
 /** \brief

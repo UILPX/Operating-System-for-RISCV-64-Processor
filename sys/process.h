@@ -32,7 +32,7 @@
 struct process {
     int pid; // identifier for current process
     int tid;                             // thread id of our thread
-    mtag_t mtag;                         // memory space
+    mtag_t mtag;                         // memory space -- satp and asid
     struct uio* uiotab[PROCESS_UIOMAX];  // IO objects associated with current process
 };
 

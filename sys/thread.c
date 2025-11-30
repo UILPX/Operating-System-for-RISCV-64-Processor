@@ -19,6 +19,7 @@
 #endif
 
 #include "thread.h"
+#include "process.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -583,8 +584,8 @@ struct thread * create_thread(const char * name) {
 
     thr = kcalloc(1, sizeof(struct thread));
     
-    stack_size = 4000; // change to PAGE_SIZE in mp3
-    stack_lowest = kmalloc(stack_size);
+    stack_size = PAGE_SIZE; // change to PAGE_SIZE in mp3
+    stack_lowest = alloc_phys_page(); //mp3: change kmalloc(stack_size) to alloc_phys_page
     anchor = stack_lowest + stack_size;
     anchor -= 1; // anchor is at base of stack
     thr->stack_lowest = stack_lowest;
@@ -629,13 +630,18 @@ void running_thread_suspend(void) {
 
     restore_interrupts(pie);
 
-    //switch
+    if (cur->proc != next->proc) {
+        mspace_switch(next->proc->mtag); // comes BEFORE thread_swtch
+        // new thread has to see its address space before executing
+    }
+
+    //switch to next
     prev = _thread_swtch(next);
 
     //clean up thread
     if(prev != NULL && prev->state == THREAD_EXITED){
         if(prev->stack_lowest){
-            kfree(prev->stack_lowest);//free stack
+            free_phys_page(prev->stack_lowest);//free stack -- in mp3, change to free_phys_page
             prev->stack_lowest = NULL;//clear pointer
             prev->stack_anchor = NULL;
         }
