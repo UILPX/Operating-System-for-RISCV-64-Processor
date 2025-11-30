@@ -171,7 +171,7 @@ int sysexec(int fd, int argc, char **argv) {
  */
 
 int sysfork(const struct trap_frame *tfr) { 
-    return 0; 
+    return process_fork(tfr);
 } // cp3
 
 /**
