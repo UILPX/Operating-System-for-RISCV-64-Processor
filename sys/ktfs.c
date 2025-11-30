@@ -45,6 +45,13 @@ struct ktfs_file {
     struct ktfs_file * next;
 };
 
+//listing
+struct ktfs_listing_uio {
+    struct uio base;
+    struct ktfs_fs * kfs;
+    uint32_t index;
+};
+
 //file system struct
 struct ktfs_fs {
     struct filesystem base;
@@ -111,10 +118,10 @@ static const struct uio_intf ktfs_file_intf = {
     .write = &ktfs_store
 };
 
-/*struct uio_intf ktfs_listing_intf = {
+static const struct uio_intf ktfs_listing_intf = {
     .close = &ktfs_listing_close,
     .read = &ktfs_listing_read
-};*/
+};
 
 //static struct ktfs_superblock sb;
 
@@ -180,9 +187,19 @@ int mount_ktfs(const char* name, struct cache* cache) {
  */
 int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
     if(fs == NULL || name == NULL || uioptr == NULL) return -EINVAL;
-    if (strcmp(name, "/") == 0) return -ENOTSUP;
     //struct ktfs_fs * kfs = (struct ktfs_fs *)fs; //for direct fs pointer
     struct ktfs_fs * kfs = (struct ktfs_fs*)fs;//gkfs;
+
+    if(strcmp(name, "\\") == 0){
+        struct ktfs_listing_uio * ls;
+        ls = kcalloc(1,sizeof(struct ktfs_listing_uio));
+        if(ls == NULL) return -ENOMEM;
+        ls->index = 0;
+        ls->kfs = kfs;
+        uio_init1(&ls->base, &ktfs_listing_intf);
+        *uioptr = &ls->base;
+        return 0;
+    }
 
     //check if already in list
     struct ktfs_file * curr = kfs->files;
@@ -556,12 +573,15 @@ int ktfs_create(struct filesystem* fs, const char* name) {
         return -EINVAL;
     }
     
-    uint32_t i = 0;
-    while(i < KTFS_MAX_FILENAME_LEN && name[i] != '\0'){
-        new_dir.name[i] = name[i];
-        i++;
-    }
-    new_dir.name[i] = '\0';
+    // uint32_t i = 0;
+    // while(i < KTFS_MAX_FILENAME_LEN && name[i] != '\0'){
+    //     new_dir.name[i] = name[i];
+    //     i++;
+    // }
+    // new_dir.name[i] = '\0';
+
+
+    strncpy(new_dir.name, name, KTFS_MAX_FILENAME_LEN);//------------------------------!!!change to helper
 
     //kprintf("inode num = %d file name = %s\n",new_dir.inode, new_dir.name);
 
@@ -792,7 +812,10 @@ void ktfs_flush(struct filesystem* fs) {
  * @return None
  */
 void ktfs_listing_close(struct uio* uio) {
-    // FIXME
+    // FIXME not sure if thats all
+    if(uio == NULL) return;
+    struct ktfs_listing_uio * ls = (struct ktfs_listing_uio *)uio;
+    kfree(ls);
     return;
 }
 
@@ -805,8 +828,38 @@ void ktfs_listing_close(struct uio* uio) {
  * @return The size written to the buffer
  */
 long ktfs_listing_read(struct uio* uio, void* buf, unsigned long bufsz) {
-    // FIXME
-    return -ENOTSUP;
+    // FIXME //check if bufsz is less than max file name length
+    if(uio == NULL || buf == NULL || bufsz < KTFS_MAX_FILENAME_LEN) return -EINVAL;
+    //setup pointer
+    struct ktfs_listing_uio * ls = (struct ktfs_listing_uio *)uio;
+    struct ktfs_dir_entry dentry;
+    void * block;
+    int err;
+    size_t len;
+    
+    uint32_t iblk = ls->kfs->sb.root_directory_inode / inum;
+    uint32_t iidx = ls->kfs->sb.root_directory_inode % inum;
+
+    //read inode to get total number of file
+    err = cache_get_block(ls->kfs->cache, blk2pos(iblk + ls->kfs->inodeblock_offset), &block);
+    if(err) return err;
+    struct ktfs_inode_block * inode_block = (struct ktfs_inode_block *)block;
+    struct ktfs_inode inode = inode_block->inodes[iidx];
+    cache_release_block(ls->kfs->cache, block, 0);
+    //calculate total file num
+    uint32_t densz = KTFS_DENSZ;
+    size_t num_file = inode.size / densz;
+    //read the name
+    if(ls->index < num_file){//should be <= or <
+        err = read_dentry(ls->kfs,ls->index,&dentry);
+        if(err) return err;
+        strncpy(buf, dentry.name, bufsz);
+        len = strlen(dentry.name);
+        ls->index++;
+        return (len < bufsz) ? len : bufsz;
+    }else{
+        return 0;
+    }
 }
 
 

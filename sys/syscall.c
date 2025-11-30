@@ -458,7 +458,65 @@ int sysfcntl(int fd, int cmd, void *arg) {
  * @return 0 on success. Else, negative error code on invalid file descriptor, or if a file
  * descriptor is already in use, or if no descriptors are found available.
  */
-int syspipe(int *wfdptr, int *rfdptr) { return 0; } // cp3
+int syspipe(int *wfdptr, int *rfdptr) {
+    struct process * proc = proctab[0];
+    if(proc == NULL) return -EINVAL;
+    if(wfdptr == NULL || rfdptr == NULL) return -EINVAL;
+
+    //check vptr
+    int err = validate_vptr(wfdptr, sizeof(int), PTE_R | PTE_W | PTE_U);
+    if(err < 0) return err;
+    err = validate_vptr(rfdptr, sizeof(int), PTE_R | PTE_W | PTE_U);
+    if(err < 0) return err;
+
+    //setup discreipter, find unused if not giver
+    int wfd_req = *wfdptr;
+    int rfd_req = *rfdptr;
+
+    int wfd = -1;
+    int rfd = -1;
+
+    if(wfd_req < 0){
+        for(int i = 0; i < PROCESS_UIOMAX; i++){
+            if(proc->uiotab[i] == NULL){
+                wfd = i;
+                break;
+            }
+        }
+        if(wfd < 0) return -EMFILE;
+    }else{
+        if(wfd_req >= PROCESS_UIOMAX) return -EBADFD;
+        if(proc->uiotab[wfd_req] != NULL) return -EBADFD;
+        wfd = wfd_req;
+    }
+
+    if(rfd_req < 0){
+        for(int i = 0; i < PROCESS_UIOMAX; i++){
+            if(proc->uiotab[i] == NULL){
+                rfd = i;
+                break;
+            }
+        }
+        if(rfd < 0) return -EMFILE;
+    }else{
+        if(rfd_req >= PROCESS_UIOMAX) return -EBADFD;
+        if(proc->uiotab[rfd_req] != NULL) return -EBADFD;
+        rfd = rfd_req;
+    }
+
+    if(wfd == rfd) return -EBADFD;
+    //call pipe
+    struct uio *wuio; struct uio *ruio;
+    create_pipe(&wuio,&ruio);
+
+    proc->uiotab[wfd] = wuio;
+    proc->uiotab[rfd] = ruio;
+
+    *wfdptr = wfd;
+    *rfdptr = rfd;
+
+    return 0;
+} // cp3
 
 /**
  * @brief Duplicates a file description

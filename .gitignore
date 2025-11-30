@@ -5,3 +5,4 @@ sys/5000
 sys/tests/longfile.txt
 sys/tests/testcase_ktfs
 usr/bin/hello
+sys/tests/listing_test
