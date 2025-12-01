@@ -86,7 +86,6 @@ void procmgr_init(void) {
 int process_exec(struct uio* exefile, int argc, char** argv) {
     // FIXME
     // clear currently running process memory/stack, replace with new executable
-    // currently all user processes share the same memory space
     assert(procmgr_initialized);
     //struct process* proc = proctab[0]; // pid 0 = main_proc
 
@@ -174,7 +173,7 @@ int process_fork(const struct trap_frame* tfr) { // tfr belongs to parent proces
     if (child_tid < 0){
         proctab[slot] = NULL;
         kfree(child_tfr);
-        free_mspace(child->mtag);
+        discard_active_mspace();
         kfree(child);
         return child_tid;
     }
@@ -196,9 +195,8 @@ void process_exit(void) {
     // FIXME
     // discard memory space, close uio, free memory, exit thread
     // free process struct
-    // reminder: everything shares the same memory space for now (main_proc.mtag)
 
-    struct process* proc = proctab[0];
+    struct process* proc = running_thread_process();
     discard_active_mspace();
 
     for (int i = 0; i < PROCESS_UIOMAX; i++){
@@ -208,8 +206,8 @@ void process_exit(void) {
         }
     }
 
-    proctab[0] = NULL;
-    // since we're using static allocated memory, we only clear the slot in proctab
+    proctab[proc->pid] = NULL;
+    kfree(proc);
     running_thread_exit();
 }
 

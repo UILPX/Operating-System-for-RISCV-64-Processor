@@ -631,7 +631,7 @@ void running_thread_suspend(void) {
     restore_interrupts(pie);
 
     if (cur->proc != next->proc) {
-        mspace_switch(next->proc->mtag); // comes BEFORE thread_swtch
+        switch_mspace(next->proc->mtag); // comes BEFORE thread_swtch
         // new thread has to see its address space before executing
     }
 
