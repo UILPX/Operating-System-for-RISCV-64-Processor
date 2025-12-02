@@ -180,7 +180,8 @@ static void pipe_close(struct uio * uio){//如果另外一个close了pipe，这�
 
     //free pipe and buffer
     if(free_pipe){//only free after release lock
-        kfree(pipe_uio->pipe->buf);
+        //kfree(pipe_uio->pipe->buf);
+        free_phys_page(pipe_uio->pipe->buf);
         kfree(pipe_uio->pipe);
     }
 
@@ -277,7 +278,7 @@ void create_pipe(struct uio **wptr, struct uio **rptr){
     struct pipe * pipe = kcalloc(1, sizeof(struct pipe));
     
     //setup pipe buffer
-    pipe->buf = kcalloc(1,PAGE_SIZE);
+    pipe->buf = alloc_phys_page();//kcalloc(1,PAGE_SIZE);
     pipe->page_size = PAGE_SIZE;
     pipe->count = 0;
     pipe->head = 0; pipe->tail = 0;
