@@ -55,8 +55,8 @@ static void fork_func(struct condition* forked, struct trap_frame* tfr);
 //
 
 // creating static allocation arrays -- UNUSED for cp3
-static struct process proc_storage[NPROC];
-static struct trap_frame tfr_storage[NPROC];
+//static struct process proc_storage[NPROC];
+//static struct trap_frame tfr_storage[NPROC];
 
 /*!
  * @brief The main user process struct
