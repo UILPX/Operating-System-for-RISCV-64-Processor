@@ -25,7 +25,7 @@ ifeq ($(UMODE), 1)
 endif
 
 ALL_TARGETS = \
-	hello #\
+	hello \
 	shell \
 	cat \
 	wc \
