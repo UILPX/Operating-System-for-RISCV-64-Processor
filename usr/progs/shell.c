@@ -322,7 +322,7 @@ int main()
 
 		int pipe_flag = PIPE_START_FD;
 		int pipe_flag_2 = pipe_flag + 1;
-		int cmd_left = cmd_cnt;
+		int cmd_forked = 0;
 		curr = buf;
 		for(;;){
 			argc = parse(curr, argv, &cmd_type, 1);
@@ -332,7 +332,8 @@ int main()
 
 			if(cmd_type == 3 || cmd_type ==4) continue; // redirection already handled
 
-			if(cmd_left > 1){
+			cmd_cnt --;
+			if(cmd_cnt > 0){
 				// pipe is needed
 				_print("piping for command ");
 				_print(argv[0]);
@@ -340,13 +341,13 @@ int main()
 				_pipe(&pipe_flag, &pipe_flag_2);
 			}
 
-			cmd_left --;
 			int fd = _open(EXEC_FD, argv[0]);
 			if(fd < 0){
 					_close(EXEC_FD);
 					printf("Error: cannot open command %s\n", argv[0]);
 					continue;
 			}
+			cmd_forked ++;
 			if(_fork() == 0){
 				// child process
 				// set up stdin and stdout
@@ -366,7 +367,7 @@ int main()
 					_close(STDIN);
 					_uiodup(stdin_fd, STDIN);
 				}
-				if(cmd_left != 0){
+				if(cmd_cnt != 0){
 					// not the last command, need to set up stdout
 					_close(STDOUT);
 					_uiodup(pipe_flag, STDOUT);
@@ -398,8 +399,8 @@ int main()
 
 		// wait for all children to exit
 		_print("Waiting for children to exit...\n\n");
-		for(int i = 0; i < cmd_cnt; i++){
-			_wait(-1);
+		for(int i = 0; i < cmd_forked; i++){
+			_wait(0);
 		}
 	}
 }
