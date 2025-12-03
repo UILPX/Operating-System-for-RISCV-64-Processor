@@ -332,7 +332,7 @@ int main()
 
 			if(cmd_type == 3 || cmd_type ==4) continue; // redirection already handled
 
-			if(cmd_type == 2){
+			if(cmd_left > 1){
 				// pipe is needed
 				_print("piping for command ");
 				_print(argv[0]);
@@ -341,6 +341,12 @@ int main()
 			}
 
 			cmd_left --;
+			int fd = _open(EXEC_FD, argv[0]);
+			if(fd < 0){
+					_close(EXEC_FD);
+					printf("Error: cannot open command %s\n", argv[0]);
+					continue;
+			}
 			if(_fork() == 0){
 				// child process
 				// set up stdin and stdout
@@ -367,12 +373,6 @@ int main()
 				}
 
 				// exec the command
-				int fd = _open(EXEC_FD, argv[0]);
-				if(fd < 0){
-					_close(EXEC_FD);
-					printf("Error: cannot open command %s\n", argv[0]);
-					_exit();
-				}
 				_exec(EXEC_FD, argc, argv);
 				// if exec returns, there is an error
 				printf("Error: cannot execute command %s\n", argv[0]);
