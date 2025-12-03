@@ -4,6 +4,8 @@
 
 #define BUFSIZE 1024
 #define MAXARGS 8
+#define EXEC_FD 3
+#define PIPE_START_FD 4
 
 // helper function for parser
 char* find_terminator(char* buf) {
@@ -24,60 +26,137 @@ char* find_terminator(char* buf) {
 	return p;
 }
 
-int parse(char* buf, char** argv) {
-	// FIXME
-	// feel free to change this function however you see fit
-
-	int argc = 0;
-	char temp;
-	char *head, *end;
-	head = buf;
-
-	for(;;) { // find each argv
-		while(*head == ' ') head++;
-		argv[argc++] = head;
-		end = find_terminator(head);
-
-		// inner loop handles all file redirection
-		// it may be redirected multiple times
-		for(;;) {
-			temp = *end;
-			*end = '\0';
-			switch(temp) {
-				case ' ':
-					while(*(++head) == ' ') ;
-					continue;
-
-				case '\0':
-					return argc;
-
-				case FOUT:
-					// FIXME
-					continue;
-					
-				case FIN:
-					// FIXME
-					continue;
-
-				case PIPE:
-					// FIXME
-					break;
-
-				default:
-					*head = temp;
-					break;
-			}
-			break;
+int mount(char* buf, size_t bufsize){
+	// add 'c/' to the front of command in buf if not present
+	size_t buf_len = strlen(buf)+1;
+	if(buf_len + 2 >= bufsize) return -1; // not enough space
+	int mount_needed = 1;
+	for(int i = 0; i < bufsize; i++){
+		if(buf[i] == '\0') break;
+		while(buf[i] == ' ') i++;
+		if(buf[i] == '|'){
+			mount_needed = 1;
+			continue;;
 		}
 
+		if(buf[i] == '<' || buf[i] == '>'){
+			continue;
+		}
+
+		if(mount_needed == 0) continue;
+		if(buf[i] == 'c' && buf[i + 1] == '/'){
+			// already mounted
+			mount_needed = 0;
+			continue;
+		}
+		else{
+			// need to mount
+			for(int j = buf_len-1; j >= i; j--){
+				//move all the char to the end
+				buf[j + 2] = buf[j];
+			}
+
+			buf_len += 2;
+			// insert the string
+			buf[i] = 'c';
+			buf[i + 1] = '/';
+			i += 2;
+			mount_needed = 0;
+		}
 	}
+	return 0;
+}
+
+int parse(char* buf, char** argv, int* cmd_type, int eos_flag) {
+	// FIXME
+	// each time return a command unit
+	// each command can contain at most MAXARGS arguments, if exceed, ignore the rest
+	// buf is the buffer to parse
+	// argv is the array to store the arguments
+	// next_buf is the pointer to the end of this parsed command unit
+	// note: command char, i.e. "|", "<", ">" and "\0" are not stored in argv and not counted in argc
+	// when eos_flag is set, add '\0' at the end of each argument, this is not recoverable
+	int argc = 0;
+	*cmd_type = 0; // 0: unused, 1: command, 2: pipe, 3: fin, 4: fout
+	char* curr = buf;
+
+	for(;;){
+		while(*curr == ' ') curr ++;
+		if(*curr == '\0') break;
+
+		// a word detected
+		switch (*curr)
+		{
+			case FIN:
+				if(*cmd_type == 0){
+					*cmd_type = 3;
+					//read the next argument and return
+					curr ++;
+					while(*curr == ' ')curr ++;
+					if(*curr == '\0') return -1;
+					argv[argc] = curr;
+					argc ++;
+					argv[argc] = NULL;
+					return argc;
+				}
+				else{
+					//end = curr;
+					argv[argc] = NULL;
+					return argc; // end of this command unit
+				}
+			
+			case FOUT:
+				if(*cmd_type == 0){
+					*cmd_type = 4;
+					//read the next argument and return
+					curr ++;
+					while(*curr == ' ') curr ++;
+					if(*curr == '\0') return -1;
+					argv[argc] = curr;
+					argc ++;
+					argv[argc] = NULL;
+					return argc;
+				}
+				else{
+					argv[argc] = NULL;
+					return argc; // end of this command unit
+				}
+
+			case PIPE:
+				if(*cmd_type == 0)	*cmd_type = 2; // pipe
+				else{
+					argv[argc] = NULL;
+					return argc; // end of this command unit
+				}
+				curr ++;
+				continue;
+
+			default:
+				if(*cmd_type == 0) *cmd_type = 1; // command or argument
+				break;
+		}
+
+		argv[argc] = curr;
+		argc ++;
+		if(argc >= 8) break; // reach max args
+		// while(*curr != ' ' && *curr != '\0') curr++;
+		curr = find_terminator(curr);
+		if(eos_flag){
+			*curr = '\0';
+			curr ++;
+		}
+	}
+
+	argv[argc] = NULL;
+	return argc;
 }
 
 int main()
 {
-    char buf[BUFSIZE];
+   char buf[BUFSIZE];
 	int argc;
-	char* argv[MAXARGS + 1]; 
+	char* argv[MAXARGS + 1];
+	
 
   	_open(CONSOLEOUT, "dev/uart1");		// console device
 	_close(STDIN);              		// close any existing stdin
@@ -86,7 +165,7 @@ int main()
 	_uiodup(CONSOLEOUT, STDOUT);     	// stdout to console
 
 	printf("Starting 391 Shell\n");
-
+ 
 	for (;;)
 	{
 		printf("LUMON OS> ");
@@ -97,5 +176,184 @@ int main()
 
 		// FIXME
 		// Call your parse function and exec the user input
+		mount(buf, BUFSIZE);
+		printf("Mounted command: %s\n", buf);
+
+		int cmd_type = 0;
+		int cmd_cnt = 0;
+		char* curr = buf;
+		for(;;){
+			argc = parse(curr, argv, &cmd_type, 0);
+			if(argc == 0) break; // no more command units to parse
+			if(argc < 0){
+				printf("Error: invalid command\n");
+				break;
+			}
+			curr = find_terminator(argv[argc - 1]);
+
+			if(cmd_type == 1 || cmd_type == 2){
+				cmd_cnt ++;
+			}
+
+			// display parsed result
+			// printf("Parsed command unit (type %d): ", cmd_type);
+			// for(int i = 0; i < argc; i++){
+			// 	printf("%s ", argv[i]);
+			// }
+			// printf("\n");
+		}
+		
+		if(argc < 0){
+			printf("Error: invalid command\n");
+			continue;
+		}
+
+		// redirection must be handled first
+		int fin_found = 0;
+		int fout_found = 0;
+		curr = buf;
+		for(;;){
+			argc = parse(curr, argv, &cmd_type, 0);
+			if(argc == 0) break; // no more command units to parse
+			curr = find_terminator(argv[argc - 1]);
+
+			if(cmd_type == 3){
+				// fin redirection
+				if(fin_found == 0){
+					fin_found = 1;
+					_close(STDIN);
+					if(_open(STDIN, argv[0]) < 0) {
+						printf("Error: cannot open input file %s\n", argv[0]);
+						fin_found = -2;
+						break;
+					}
+				}
+				else{
+					fin_found = -1;
+					break;
+				}
+			}
+
+			if(cmd_type == 4){
+				// fout redirection
+				if(fout_found == 0){
+					fout_found = 1;
+					_close(STDOUT);
+					if(_open(STDOUT, argv[0]) < 0) {
+						printf("Error: cannot open output file %s\n", argv[0]);
+						fout_found = -2;
+						break;
+					}
+				}
+				else{
+					fout_found = -1;
+					break;
+				}
+			}
+		}
+
+		if(fin_found < 0 || fout_found < 0){
+			if(fin_found == -1 || fout_found == -1)	printf("Error: multi redirections\n");
+			_close(STDIN);
+			_uiodup(CONSOLEOUT, STDIN);
+			_close(STDOUT);
+			_uiodup(CONSOLEOUT, STDOUT);
+			continue;
+		}
+
+		// handle pipe
+		// pipe overview:
+		// infile -> cmd1 -> cmd2 -> ... -> cmdn -> outfile
+		// fork will follow the order of commands
+		// each pipe will need one pipe, i.e. 2 descriptors
+		// operation:
+		// 1. create pipes at PIPE_START_FD, PIPE_START_FD+1
+		// 2. fork each command
+		// 3. in each child process, set up stdin and stdout according to pipe
+		// 3. in parent process, close pipes
+		// 4. in each chile process exec command
+		// 4. in parent process, wait for all children to exit
+
+		// fork each command
+		// use pipe_flag to mark one after the last pipe fd
+		// use pipe_flag_2 to mark the current pipe fd
+		// define current pipe: cmd_1 | cmd_2 | cmd_3
+		// the first pipe is the current pipe for cmd_1
+		// the second pipe is the current pipe for cmd_2
+
+		int pipe_flag = PIPE_START_FD;
+		int pipe_flag_2 = pipe_flag + 1;
+		int cmd_left = cmd_cnt;
+		curr = buf;
+		for(;;){
+			argc = parse(curr, argv, &cmd_type, 1);
+			if(argc == 0) break; // no more command units to parse
+			curr = find_terminator(argv[argc - 1]);
+			curr ++;
+
+			if(cmd_type == 3 || cmd_type ==4) continue; // redirection already handled
+
+			if(cmd_type == 2){
+				// pipe is needed
+				_pipe(&pipe_flag, &pipe_flag_2);
+			}
+
+			cmd_left --;
+			if(_fork() == 0){
+				// child process
+				// set up stdin and stdout
+				// stdin fd is pipe_flag-1 if pipe_flag == PIPE_START_FD+2
+				// is pipe_flag+3 if pipe_flage == PIPE_START_FD
+				// stdout fd is always in pipe_flag we just piped
+				// pipe fd: prog1 (4,5) prog (6,7) prog3 (4,5) prog4 (6,7) prog5
+				int stdin_fd = 0;
+				if(pipe_flag == PIPE_START_FD) stdin_fd = pipe_flag + 3;
+				else	stdin_fd = pipe_flag - 1;
+				if(cmd_type == 2){
+					// not the first command, need to set up stdin
+					_close(STDIN);
+					_uiodup(stdin_fd, STDIN);
+				}
+				if(cmd_left != 0){
+					// not the last command, need to set up stdout
+					_close(STDOUT);
+					_uiodup(pipe_flag, STDOUT);
+				}
+
+				// exec the command
+				int fd = _open(EXEC_FD, argv[0]);
+				if(fd < 0){
+					_close(EXEC_FD);
+					printf("Error: cannot open command %s\n", argv[0]);
+					_exit();
+				}
+				_exec(EXEC_FD, argc, argv);
+				// if exec returns, there is an error
+				printf("Error: cannot execute command %s\n", argv[0]);
+				_exit();
+			}
+
+			if(pipe_flag == PIPE_START_FD){
+				pipe_flag += 2;
+				pipe_flag_2 += 2;
+			}
+			else{
+				pipe_flag == PIPE_START_FD;
+				pipe_flag_2 = pipe_flag + 1;
+			}
+		}
+
+		// parent process, close all pipes
+		_print("Closing pipes...\n");
+		_close(PIPE_START_FD);
+		_close(PIPE_START_FD + 1);
+		_close(PIPE_START_FD + 2);
+		_close(PIPE_START_FD + 3);
+
+		// wait for all children to exit
+		_print("Waiting for children to exit...\n\n");
+		for(int i = 0; i < cmd_cnt; i++){
+			_wait(-1);
+		}
 	}
 }
