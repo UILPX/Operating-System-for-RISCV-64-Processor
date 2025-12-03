@@ -9,7 +9,7 @@ LD=$(TOOLPREFIX)ld
 OBJCOPY=$(TOOLPREFIX)objcopy
 OBJDUMP=$(TOOLPREFIX)objdump
 
-UMODE := 1 	# changed from 1 to 0 in errata
+UMODE := 1
 
 ULIB_OBJS = \
 	uio.o \
@@ -32,10 +32,7 @@ ALL_TARGETS = \
 	touch \
 	rm \
 	echo \
-	ls \
-	date \
-	xargs
-
+	ls
 
 CFLAGS = -Wall -fno-omit-frame-pointer -ggdb -gdwarf-2
 CFLAGS += -mcmodel=medany -fno-pie -no-pie -march=rv64g -mabi=lp64d
