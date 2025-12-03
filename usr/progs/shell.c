@@ -138,13 +138,13 @@ int parse(char* buf, char** argv, int* cmd_type, int eos_flag) {
 
 		argv[argc] = curr;
 		argc ++;
-		if(argc >= 8) break; // reach max args
 		// while(*curr != ' ' && *curr != '\0') curr++;
 		curr = find_terminator(curr);
 		if(eos_flag){
 			*curr = '\0';
 			curr ++;
 		}
+		if(argc >= 8) break; // reach max args
 	}
 
 	argv[argc] = NULL;
@@ -190,6 +190,7 @@ int main()
 				break;
 			}
 			curr = find_terminator(argv[argc - 1]);
+			//curr ++;
 
 			if(cmd_type == 1 || cmd_type == 2){
 				cmd_cnt ++;
@@ -338,7 +339,7 @@ int main()
 				pipe_flag_2 += 2;
 			}
 			else{
-				pipe_flag == PIPE_START_FD;
+				pipe_flag = PIPE_START_FD;
 				pipe_flag_2 = pipe_flag + 1;
 			}
 		}
