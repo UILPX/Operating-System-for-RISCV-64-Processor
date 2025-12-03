@@ -33,7 +33,8 @@ ALL_TARGETS = \
 	rm \
 	echo \
 	ls \
-	date
+	date \
+	xargs
 
 
 CFLAGS = -Wall -fno-omit-frame-pointer -ggdb -gdwarf-2
