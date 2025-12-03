@@ -93,9 +93,14 @@ int parse(char* buf, char** argv, int* cmd_type, int eos_flag) {
 					//read the next argument and return
 					curr ++;
 					while(*curr == ' ')curr ++;
-					if(*curr == '\0') return -1;
+					if(*curr == '\0' || *curr == FIN || *curr == FOUT || *curr == PIPE) return -1;
 					argv[argc] = curr;
 					argc ++;
+					if(eos_flag){
+						// find the end of this argument and add '\0'
+						curr = find_terminator(curr);
+						*curr = '\0';
+					}
 					argv[argc] = NULL;
 					return argc;
 				}
@@ -111,9 +116,14 @@ int parse(char* buf, char** argv, int* cmd_type, int eos_flag) {
 					//read the next argument and return
 					curr ++;
 					while(*curr == ' ') curr ++;
-					if(*curr == '\0') return -1;
+					if(*curr == '\0' || *curr == FIN || *curr == FOUT || *curr == PIPE) return -1;
 					argv[argc] = curr;
 					argc ++;
+					if(eos_flag){
+						// find the end of this argument and add '\0'
+						curr = find_terminator(curr);
+						*curr = '\0';
+					}
 					argv[argc] = NULL;
 					return argc;
 				}
@@ -140,6 +150,7 @@ int parse(char* buf, char** argv, int* cmd_type, int eos_flag) {
 		argc ++;
 		// while(*curr != ' ' && *curr != '\0') curr++;
 		curr = find_terminator(curr);
+		if(*curr == '\0') break;
 		if(eos_flag){
 			*curr = '\0';
 			curr ++;
@@ -168,6 +179,14 @@ int main()
  
 	for (;;)
 	{
+		// Clean up buffer
+		for(int i = 0; i < BUFSIZE; i++) buf[i] = 0;
+		// reset stdin and stdout to console
+		_close(STDIN);
+		_uiodup(CONSOLEOUT, STDIN);
+		_close(STDOUT);
+		_uiodup(CONSOLEOUT, STDOUT);
+
 		printf("LUMON OS> ");
 		getsn(buf, BUFSIZE - 1);
 
@@ -186,11 +205,10 @@ int main()
 			argc = parse(curr, argv, &cmd_type, 0);
 			if(argc == 0) break; // no more command units to parse
 			if(argc < 0){
-				printf("Error: invalid command\n");
 				break;
 			}
 			curr = find_terminator(argv[argc - 1]);
-			//curr ++;
+			curr ++;
 
 			if(cmd_type == 1 || cmd_type == 2){
 				cmd_cnt ++;
@@ -221,13 +239,23 @@ int main()
 			if(cmd_type == 3){
 				// fin redirection
 				if(fin_found == 0){
+					// temprorary set the the end of argument to '\0' for open usage
+					char prev = *curr;
+					*curr = '\0';
 					fin_found = 1;
+					_print("Redirecting input ");
+					_print(argv[0]);
+					_print("...\n");
 					_close(STDIN);
 					if(_open(STDIN, argv[0]) < 0) {
+						// recover
+						*curr = prev;
 						printf("Error: cannot open input file %s\n", argv[0]);
 						fin_found = -2;
 						break;
 					}
+					// recover
+					*curr = prev;
 				}
 				else{
 					fin_found = -1;
@@ -238,13 +266,23 @@ int main()
 			if(cmd_type == 4){
 				// fout redirection
 				if(fout_found == 0){
+					// temprorary set the the end of argument to '\0' for open usage
+					char prev = *curr;
+					*curr = '\0';
 					fout_found = 1;
+					_print("Redirecting output ");
+					_print(argv[0]);
+					_print("...\n");
 					_close(STDOUT);
 					if(_open(STDOUT, argv[0]) < 0) {
+						// recover
+						*curr = prev;
 						printf("Error: cannot open output file %s\n", argv[0]);
 						fout_found = -2;
 						break;
 					}
+					// recover
+					*curr = prev;
 				}
 				else{
 					fout_found = -1;
@@ -296,6 +334,9 @@ int main()
 
 			if(cmd_type == 2){
 				// pipe is needed
+				_print("piping for command ");
+				_print(argv[0]);
+				_print("...\n");
 				_pipe(&pipe_flag, &pipe_flag_2);
 			}
 
@@ -307,6 +348,10 @@ int main()
 				// is pipe_flag+3 if pipe_flage == PIPE_START_FD
 				// stdout fd is always in pipe_flag we just piped
 				// pipe fd: prog1 (4,5) prog (6,7) prog3 (4,5) prog4 (6,7) prog5
+				_print("forking command ");
+				_print(argv[0]);
+				_print("...\n");
+
 				int stdin_fd = 0;
 				if(pipe_flag == PIPE_START_FD) stdin_fd = pipe_flag + 3;
 				else	stdin_fd = pipe_flag - 1;
