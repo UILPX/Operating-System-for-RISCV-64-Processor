@@ -15,7 +15,7 @@ void main(int argc, char * argv[]){
     if(argc < 2){printf("ls: missing path\n"); return;}//这里的argv会是路径吗，要不要转义,我怎么知道我现在的directory, shell会帮我设置好吗
     for(int i = 1; i < argc; i++){
         int fd = _open(NEW_FD, argv[i]);
-        if(fd < 3){printf("fd err when open %s\n", argv[i]); continue;}
+        if(fd < 0){printf("fd err when open %s\n", argv[i]); continue;}
 
         printf("%s:\n", argv[i]);
         char filename[MAX_FILENAME_LEN];

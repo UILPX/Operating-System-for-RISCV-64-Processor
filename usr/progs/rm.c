@@ -10,7 +10,7 @@ void main(int argc, char* argv[]){//should it be int return or void return
     for(int i = 1; i < argc; i++){//start from 1 so dont delete "rm"
         int err = _fsdelete(argv[i]);
         if(err){
-            printf("Err deleting file %s, err %d", argv[i], err);
+            printf("Err deleting file %s, err %d\n", argv[i], err);
         }
     }
     return;

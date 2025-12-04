@@ -11,7 +11,7 @@ void main(int argc, char* argv[]){
     for(int i = 1; i < argc; i++){
         int err = _fscreate(argv[i]);
         if(err){
-            printf("Err creating file %s, err %d", argv[i], err);
+            printf("Err creating file %s, err %d\n", argv[i], err);
         }
     }
     return;
