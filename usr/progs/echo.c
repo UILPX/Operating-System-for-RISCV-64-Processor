@@ -5,3 +5,7 @@ characters), you can assume that each argument is separated by a single space.
 */
 #include "syscall.h"
 #include "string.h"
+
+void main(int argc, char * argv[]){
+    ;
+}
