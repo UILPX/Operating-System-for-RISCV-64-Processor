@@ -338,6 +338,8 @@ int main()
 				_print("piping for command ");
 				_print(argv[0]);
 				_print("...\n");
+				_close(pipe_flag);
+				_close(pipe_flag_2);
 				_pipe(&pipe_flag, &pipe_flag_2);
 			}
 
@@ -400,7 +402,7 @@ int main()
 		// wait for all children to exit
 		_print("Waiting for children to exit...\n\n");
 		for(int i = 0; i < cmd_forked; i++){
-			_wait(0);
+			_wait(0); 
 		}
 	}
 }
