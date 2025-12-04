@@ -91,7 +91,12 @@ void disable_intr_source(int srcno) {
 
 void handle_smode_interrupt(unsigned int cause) { handle_interrupt(cause); }
 
-void handle_umode_interrupt(unsigned int cause) { handle_interrupt(cause); }
+void handle_umode_interrupt(unsigned int cause) { 
+    handle_interrupt(cause);
+    if(cause == RISCV_SCAUSE_STI){//only yield when interrupt by timer
+        running_thread_yield();//Preempt multitasking yield
+    }
+}
 
 // INTERNAL FUNCTION DEFINITIONS
 //

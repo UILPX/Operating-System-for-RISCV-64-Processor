@@ -6,3 +6,12 @@ sys/tests/longfile.txt
 sys/tests/testcase_ktfs
 usr/bin/hello
 sys/tests/listing_test
+usr/bin/cat
+usr/bin/date
+usr/bin/echo
+usr/bin/ls
+usr/bin/rm
+usr/bin/shell
+usr/bin/touch
+usr/bin/wc
+usr/bin/xargs

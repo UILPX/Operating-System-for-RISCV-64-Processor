@@ -32,6 +32,10 @@ char timer_initialized = 0;
 
 static struct alarm * sleep_list;
 
+#define SWITCH_TIME (TIMER_FREQ / 100)//time one usr thread will run<---------------------------------!!!
+static unsigned long long switch_time = SWITCH_TIME;
+static unsigned long long next_time;
+
 // INTERNAL FUNCTION DECLARATIONS
 //
 
@@ -39,7 +43,14 @@ static struct alarm * sleep_list;
 //
 
 void timer_init(void) {
+    /* Before preempt multitask
     set_stcmp(UINT64_MAX);
+    timer_initialized = 1;
+    */
+    unsigned long long now = rdtime();
+    next_time = now + switch_time;
+    set_stcmp(next_time);
+
     timer_initialized = 1;
 }
 /*
@@ -105,10 +116,21 @@ void alarm_sleep(struct alarm * al, unsigned long long tcnt) {
         al->next = sleep_list;
         sleep_list = al;
     }
-
+    /*Before CP3
     //set stcmp to the first alarm
     if(sleep_list != NULL){
         set_stcmp(sleep_list->twake);
+    }
+    */
+    //set alarm based on which is earlier
+    if(sleep_list != NULL){
+        unsigned long long stcmp_time = sleep_list->twake;
+        if(next_time < stcmp_time){
+            stcmp_time = next_time;
+        }
+        set_stcmp(stcmp_time);
+    }else{
+        set_stcmp(next_time);
     }
 
     //enable interrupt when add new al
@@ -183,6 +205,7 @@ void handle_timer_interrupt(void) {
         //wake up all that wait on this alarm
         condition_broadcast(&head->cond);
     }
+    /*
     //update mtimecmp reg
     if(sleep_list != NULL){//if alarm exist
         set_stcmp(sleep_list->twake);//head is the next alarm
@@ -191,4 +214,15 @@ void handle_timer_interrupt(void) {
         csrc_sie(RISCV_SIE_STIE);//clear STIE
         set_stcmp(UINT64_MAX);//set to max
     }
+    */
+    //update time
+    while(now >= next_time){
+        next_time += switch_time;
+    }
+    //set the new time to wake
+    unsigned long long stcmp_time = next_time;
+    if(sleep_list != NULL && sleep_list->twake < stcmp_time){
+        stcmp_time = sleep_list->twake;
+    }
+    set_stcmp(stcmp_time);
 }
