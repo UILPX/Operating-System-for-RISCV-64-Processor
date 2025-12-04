@@ -166,10 +166,10 @@ int process_fork(const struct trap_frame* tfr) { // tfr belongs to parent proces
     proctab[slot] = child; // add child to process table
 
     //spawn a new thread for the child -- fork_func is the entry point
-    struct condition fork_done;
-    condition_init(&fork_done, "fork_done");
+    struct condition *fork_done = kmalloc(sizeof(struct condition));
+    condition_init(fork_done, "fork_done");
     // pass a FUNCTION POINTER, don't call the actual fork_func function
-    int child_tid = spawn_thread("child", (void(*)(void))fork_func, &fork_done, child_tfr); // arguments are passed as a0 and a1 when thread created
+    int child_tid = spawn_thread("child", (void(*)(void))fork_func, fork_done, child_tfr); // arguments are passed as a0 and a1 when thread created
     if (child_tid < 0){
         proctab[slot] = NULL;
         kfree(child_tfr);
@@ -207,7 +207,9 @@ void process_exit(void) {
     }
 
     proctab[proc->pid] = NULL;
-    kfree(proc);
+    if (proc != &main_proc){
+        kfree(proc);
+    }
     running_thread_exit();
 }
 
@@ -295,6 +297,7 @@ void fork_func(struct condition* done, struct trap_frame* tfr) {
     // FIXME
     if (done != NULL) {
         condition_broadcast(done);  // only signal parent if a cond variable is given
+        kfree(done);
     }
     tfr->a0 = 0;
     trap_frame_jump(tfr,  running_thread_stack_base()); // go to user mode
