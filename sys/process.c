@@ -300,5 +300,6 @@ void fork_func(struct condition* done, struct trap_frame* tfr) {
         kfree(done);
     }
     tfr->a0 = 0; // return 0 to child
+    //running_thread_yield(running_thread());
     trap_frame_jump(tfr,  running_thread_stack_base()); // go to user mode
 }
