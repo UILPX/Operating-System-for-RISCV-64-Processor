@@ -15,3 +15,6 @@ usr/bin/shell
 usr/bin/touch
 usr/bin/wc
 usr/bin/xargs
+.vscode/tasks.json
+.vscode/launch.json
+sys/tests/loadelftest.txt
