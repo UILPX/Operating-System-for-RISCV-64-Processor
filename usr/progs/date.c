@@ -10,7 +10,7 @@ for leap years.
 #include <stdint.h>
 
 #define CONSOLEOUT 2
-#define RTC_FD 3
+#define NEW_FD -1
 
 struct current_time{
     uint32_t year;
@@ -71,11 +71,11 @@ static void current_time(uint64_t time, struct current_time * t){
 
 static int rtc_read(uint64_t * out){
     if(out == NULL) return -1;
-    int fd = _open(RTC_FD,"dev/rtc");//3 is the fd for rtc
-    if(fd != RTC_FD) return -8;//EBADFD
+    int fd = _open(NEW_FD,"dev/rtc");//3 is the fd for rtc
+    if(fd < 0) return -8;//EBADFD
     uint64_t ns;
-    long byte_read = _read(RTC_FD, &ns, sizeof(ns));//read 8byte(size of uint64_t)from rtc to buf
-    _close(RTC_FD);
+    long byte_read = _read(fd, &ns, sizeof(ns));//read 8byte(size of uint64_t)from rtc to buf
+    _close(fd);
 
     if(byte_read != (long)sizeof(ns)) return -4;//EIO
     *out = ns / 1000000000UL;

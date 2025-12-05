@@ -18,3 +18,4 @@ usr/bin/xargs
 .vscode/tasks.json
 .vscode/launch.json
 sys/tests/loadelftest.txt
+sys/tests/testelf
