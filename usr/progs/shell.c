@@ -196,7 +196,7 @@ int main()
 		// FIXME
 		// Call your parse function and exec the user input
 		mount(buf, BUFSIZE);
-		printf("Mounted command: %s\n", buf);
+		//printf("Mounted command: %s\n", buf);
 
 		int cmd_type = 0;
 		int cmd_cnt = 0;
@@ -340,7 +340,10 @@ int main()
 				_print("...\n");
 				_close(pipe_flag);
 				_close(pipe_flag_2);
-				_pipe(&pipe_flag, &pipe_flag_2);
+				if(_pipe(&pipe_flag, &pipe_flag_2) != 0){
+					printf("Error: pipe open failed command %s\n", argv[0]);
+					break;
+				}
 			}
 
 			int fd = _open(EXEC_FD, argv[0]);
@@ -349,13 +352,14 @@ int main()
 				printf("Error: cannot open command %s\n", argv[0]);
 				continue;
 			}
-			cmd_forked ++;
+
 			int fork_code = _fork();
 			if(fork_code < 0){
 				_close(EXEC_FD);
 				printf("Error:fork error at command %s\n", argv[0]);
 				continue;
 			}
+			cmd_forked ++;
 			if(fork_code == 0){
 				// child process
 				// set up stdin and stdout
