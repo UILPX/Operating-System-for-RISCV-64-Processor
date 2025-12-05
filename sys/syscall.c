@@ -68,10 +68,9 @@ static int sysuiodup(int oldfd, int newfd);
  */
 
 void handle_syscall(struct trap_frame *tfr) {
-    int64_t ret = syscall(tfr);   // call dispatcher
-
-    tfr->a0 = ret;                // return value
     tfr->sepc += 4; 
+    int64_t ret = syscall(tfr);   // call dispatcher
+    tfr->a0 = ret;                // return value
 }
 
 // INTERNAL FUNCTION DEFINITIONS
