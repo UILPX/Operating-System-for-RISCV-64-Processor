@@ -21,6 +21,6 @@ void main(int argc, char * argv[]){
             _write(STDOUT, " ", 1);
         }
     }
-    _write(STDOUT, "\n", 1);
+    _write(STDOUT, "\n\r", 1);
     return;
 }
