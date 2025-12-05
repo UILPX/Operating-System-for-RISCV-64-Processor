@@ -71,7 +71,7 @@ static void current_time(uint64_t time, struct current_time * t){
 
 static int rtc_read(uint64_t * out){
     if(out == NULL) return -1;
-    int fd = _open(NEW_FD,"dev/rtc");//3 is the fd for rtc
+    int fd = _open(NEW_FD,"/dev/rtc0");//3 is the fd for rtc
     if(fd < 0) return -8;//EBADFD
     uint64_t ns;
     long byte_read = _read(fd, &ns, sizeof(ns));//read 8byte(size of uint64_t)from rtc to buf

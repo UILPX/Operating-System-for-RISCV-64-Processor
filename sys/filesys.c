@@ -312,7 +312,11 @@ int parse_path(char* path, char** mpnameptr, char** flnameptr) {
     // FIXME
     if (!path || !mpnameptr || !flnameptr) return -EINVAL;
     while (*path == '/') path++;
-    if (*path == '\0') return -EINVAL; // empty path case
+    if (*path == '\0'){
+        *mpnameptr = NULL;
+        *flnameptr = NULL;
+        return 0;
+    }
 
     char* slash = strchr(path, '/'); //find the first instance of /
     if (slash) {
@@ -320,12 +324,13 @@ int parse_path(char* path, char** mpnameptr, char** flnameptr) {
         *mpnameptr = path;
         *flnameptr = slash + 1;
 
-        if (**flnameptr == '\0') return -EINVAL; // no file name]
+        if (**flnameptr == '\0') *flnameptr = NULL; // no file name]
+        return 0;
     } else {
         // no slash = no file name, only mountpoint
         *mpnameptr = path;
         *flnameptr = NULL;
-        return -EINVAL;
+        return 0;
     }
 
     return 0;
