@@ -58,7 +58,7 @@ void main(int argc, char * argv[]){
         }
     }
     if(fd != STDIN) _close(fd);
-    printf("%u\t%u\t%u\n", lines, words, bytes);//for testing -------------------------------!!!
+    //printf("%u\t%u\t%u\n", lines, words, bytes);//for testing -------------------------------!!!
     dprintf(STDOUT,"%u\t%u\t%u\n", lines, words, bytes);
     return;
 }
