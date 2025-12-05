@@ -345,12 +345,18 @@ int main()
 
 			int fd = _open(EXEC_FD, argv[0]);
 			if(fd < 0){
-					_close(EXEC_FD);
-					printf("Error: cannot open command %s\n", argv[0]);
-					continue;
+				_close(EXEC_FD);
+				printf("Error: cannot open command %s\n", argv[0]);
+				continue;
 			}
 			cmd_forked ++;
-			if(_fork() == 0){
+			int fork_code = _fork();
+			if(fork_code < 0){
+				_close(EXEC_FD);
+				printf("Error:fork error at command %s\n", argv[0]);
+				continue;
+			}
+			if(fork_code == 0){
 				// child process
 				// set up stdin and stdout
 				// stdin fd is pipe_flag-1 if pipe_flag == PIPE_START_FD+2
@@ -382,6 +388,7 @@ int main()
 				_exit();
 			}
 
+			_close(EXEC_FD);
 			if(pipe_flag == PIPE_START_FD){
 				pipe_flag += 2;
 				pipe_flag_2 += 2;
