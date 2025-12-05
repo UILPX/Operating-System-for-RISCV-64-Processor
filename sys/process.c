@@ -161,7 +161,7 @@ int process_fork(const struct trap_frame* tfr) { // tfr belongs to parent proces
         return -ENOMEM;
     } 
     *child_tfr = *tfr;
-    child_tfr->a0 = 0; // return 0 to child
+    //child_tfr->a0 = 0; // return 0 to child -- done in fork_func
 
     proctab[slot] = child; // add child to process table
 
@@ -180,7 +180,7 @@ int process_fork(const struct trap_frame* tfr) { // tfr belongs to parent proces
     thread_set_process(child_tid, child); // link them together
     child->tid = child_tid;
 
-    //condition_wait(&fork_done); // not needed??
+    condition_wait(fork_done);  
     return child->tid; // return tid to the parent
 }
 
@@ -299,6 +299,6 @@ void fork_func(struct condition* done, struct trap_frame* tfr) {
         condition_broadcast(done);  // only signal parent if a cond variable is given
         kfree(done);
     }
-    tfr->a0 = 0;
+    tfr->a0 = 0; // return 0 to child
     trap_frame_jump(tfr,  running_thread_stack_base()); // go to user mode
 }
