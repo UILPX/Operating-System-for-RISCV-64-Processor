@@ -4,6 +4,7 @@ for root) to STDOUT, one per line.
 */
 #include "syscall.h"
 #include "string.h"
+#include <string.h>
 
 #define STDIN 0
 #define STDOUT 1
@@ -12,13 +13,20 @@ for root) to STDOUT, one per line.
 #define MAX_FILENAME_LEN 13
 
 void main(int argc, char * argv[]){
-    if(argc < 2){printf("ls: missing path\n"); return;}//这里的argv会是路径吗，要不要转义,我怎么知道我现在的directory, shell会帮我设置好吗
+    if(argc < 2){printf("ls: missing path\n"); return;}
     for(int i = 1; i < argc; i++){
-        int fd = _open(NEW_FD, argv[i]);
-        if(fd < 0){printf("fd err when open %s\n", argv[i]); continue;}
-
+        const char * path = argv[i];
+        //setup right path for ls c, ls dev and root no change
+        if(strcmp(argv[i],"c") == 0){
+            path = "c/\\";
+        }
+        //open listing object
+        int fd = _open(NEW_FD, path);
+        if(fd < 0){printf("%d err when open %s\n", fd, argv[i]); continue;}
+        //print the current path
         printf("%s:\n", argv[i]);
         char filename[MAX_FILENAME_LEN];
+        //print all the file under that path
         while(1){
             long bytes_read = _read(fd, filename, MAX_FILENAME_LEN);
             if(bytes_read == 0) break;
@@ -26,7 +34,7 @@ void main(int argc, char * argv[]){
             long bytes_write = _write(STDOUT, filename, bytes_read);
             if(bytes_write < bytes_read){printf("err writing to stdout\n"); break;}
 
-            _write(STDOUT, "\n", 1);
+            _write(STDOUT, "\r\n", 2);
         }
         _close(fd);
     }
