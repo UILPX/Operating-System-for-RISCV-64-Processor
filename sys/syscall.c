@@ -183,7 +183,7 @@ int sysfork(const struct trap_frame *tfr) {
 int syswait(int tid) {   
     trace("%s(%d)", __func__, tid);
 
-    if (tid < 0) return -EINVAL;
+    //if (tid < 0) return -EINVAL;
 
     int ret = thread_join(tid); // return child thread id of child that exited
    
