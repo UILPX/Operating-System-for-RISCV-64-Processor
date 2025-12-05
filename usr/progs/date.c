@@ -75,7 +75,7 @@ static int rtc_read(uint64_t * out){
     if(fd < 0) return -8;//EBADFD
     uint64_t ns;
     long byte_read = _read(fd, &ns, sizeof(ns));//read 8byte(size of uint64_t)from rtc to buf
-    _close(RTC_FD);
+    _close(fd);
 
     if(byte_read != (long)sizeof(ns)) return -4;//EIO
     *out = ns / 1000000000UL;
