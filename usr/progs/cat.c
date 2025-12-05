@@ -4,14 +4,20 @@ Aprogramthatreads from the first command line argument file and writes its conte
 #include "syscall.h"
 #include "string.h"
 
+#define STDIN 0
 #define STDOUT 1
 #define NEW_FD -1
 #define BUFSZ 512
 
 void main(int argc, char * argv[]){//需要管几个吗
-    if(argc != 2){printf("cat: invalid argument\n"); return;}
-    int fd = _open(NEW_FD, argv[1]);
-    if(fd < 0){printf("Bad FD\n"); return;}
+    int fd;
+    if(argc == 1){
+        fd = STDIN;
+    }else if(argc == 2){
+        fd = _open(NEW_FD, argv[1]);
+        if(fd < 0){printf("Bad FD\n"); return;}
+    }else{printf("cat: invalid argument\n"); return;}
+
     char buf[BUFSZ];
     while(1){
         long bytes_read = _read(fd, buf, BUFSZ);

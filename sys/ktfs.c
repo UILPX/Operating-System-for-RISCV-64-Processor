@@ -206,9 +206,11 @@ int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
     
     while(curr != NULL){//check existing file
         if(strcmp(name, curr->dentry.name) == 0){
-            curr->opened = 1;
-            *uioptr = &curr->base;
-            return 0;
+            //我这里应该busy or return the same
+            // curr->opened = 1;
+            // *uioptr = &curr->base;
+            // return 0;
+            return -EBUSY;
         }
         curr = curr->next;
         
@@ -622,7 +624,7 @@ int ktfs_delete(struct filesystem* fs, const char* name) {
     while(curr != NULL){//check existing file
         if(strcmp(name, curr->dentry.name) == 0){
             kprintf("try to delete opened file");
-            return -EACCESS;
+            return -EBUSY;
         }
         curr = curr->next;
     }
@@ -785,11 +787,12 @@ int ktfs_cntl(struct uio* uio, int cmd, void* arg) {
 
         case FCNTL_SETPOS:{
         unsigned long pos = *(unsigned long*)arg;
-        if(pos > file->size) return -EINVAL;
+        //if(pos > file->size) return -EINVAL;
+        if(pos > KTFS_MAX_FILE_SIZE) return -EINVAL;
         file->pos = pos;
         return 0;
         }
-        default: return -EINVAL;
+        default: return -ENOTSUP;
     }
 }
 
@@ -829,7 +832,7 @@ void ktfs_listing_close(struct uio* uio) {
  */
 long ktfs_listing_read(struct uio* uio, void* buf, unsigned long bufsz) {
     // FIXME //check if bufsz is less than max file name length
-    if(uio == NULL || buf == NULL || bufsz < KTFS_MAX_FILENAME_LEN) return -EINVAL;
+    if(uio == NULL || buf == NULL /*|| bufsz < KTFS_MAX_FILENAME_LEN*/) return -EINVAL;
     //setup pointer
     struct ktfs_listing_uio * ls = (struct ktfs_listing_uio *)uio;
     struct ktfs_dir_entry dentry;
