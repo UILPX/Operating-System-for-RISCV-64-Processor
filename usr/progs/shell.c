@@ -346,17 +346,18 @@ int main()
 				}
 			}
 
+			_close(EXEC_FD);
 			int fd = _open(EXEC_FD, argv[0]);
 			if(fd < 0){
 				_close(EXEC_FD);
-				printf("Error: cannot open command %s\n", argv[0]);
+				printf("Error: cannot open command %s, error: %d\n", argv[0], fd);
 				continue;
 			}
 
 			int fork_code = _fork();
 			if(fork_code < 0){
 				_close(EXEC_FD);
-				printf("Error:fork error at command %s\n", argv[0]);
+				printf("Error:fork error at command %s, error: %d\n", argv[0], fork_code);
 				continue;
 			}
 			cmd_forked ++;
@@ -376,11 +377,13 @@ int main()
 				else	stdin_fd = pipe_flag - 1;
 				if(cmd_type == 2){
 					// not the first command, need to set up stdin
+					_print("Setting up stdin...\n");
 					_close(STDIN);
 					_uiodup(stdin_fd, STDIN);
 				}
 				if(cmd_cnt != 0){
 					// not the last command, need to set up stdout
+					_print("Setting up stdout...\n");
 					_close(STDOUT);
 					_uiodup(pipe_flag, STDOUT);
 				}
@@ -392,7 +395,6 @@ int main()
 				_exit();
 			}
 
-			_close(EXEC_FD);
 			if(pipe_flag == PIPE_START_FD){
 				pipe_flag += 2;
 				pipe_flag_2 += 2;
