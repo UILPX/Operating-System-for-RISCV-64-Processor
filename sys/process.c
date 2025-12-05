@@ -181,7 +181,7 @@ int process_fork(const struct trap_frame* tfr) { // tfr belongs to parent proces
     child->tid = child_tid;
 
     condition_wait(fork_done);  
-    return child->tid; // return tid to the parent
+    return child_tid; // return tid to the parent
 }
 
 /** \brief
