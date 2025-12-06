@@ -571,6 +571,10 @@ void *map_range(uintptr_t vma, size_t size, void *pp, int rwxug_flags) {
 
 void *alloc_and_map_range(uintptr_t vma, size_t size, int rwxug_flags) {
     // FIXME
+    // check alignment
+    if(wellformed(vma) == 0) return NULL;
+    if(vma % PAGE_SIZE != 0) return NULL;
+    if(size == 0) return NULL;
     unsigned int page_cnt = ROUND_UP(size, PAGE_SIZE)/PAGE_SIZE;
     void* pp = alloc_phys_pages(page_cnt);
     void* vp = map_range(vma, size, pp, rwxug_flags);
@@ -791,6 +795,8 @@ void *alloc_phys_pages(unsigned int cnt) {
             tar_prev->next = tar->next;
     }
 
+    // unsigned long left = free_phys_page_count();
+    // kprintf("%lu pages left\n", left);
     return alloc_addr;
 }
 
@@ -829,6 +835,9 @@ int handle_umode_page_fault(struct trap_frame *tfr, uintptr_t vma) {
     if(USER_START_VMA <= vma && vma < USER_END_VMA){
         // accessing unmapped address in user addr area
         // do lazy allocation
+        // check for alignment
+        if(vma % PAGE_SIZE != 0) vma = ROUND_DOWN(vma, PAGE_SIZE);
+        if(wellformed(vma) == 0) return 0;
         alloc_and_map_range(vma, PAGE_SIZE, PTE_R|PTE_W|PTE_U);
         return 1;
     }
@@ -920,10 +929,14 @@ static inline struct pte null_pte(void) { return (struct pte){}; }
 
 // HELPER FUNCTIONS
 
-// seg single page flag
-// return: 0-set a page, 1-set a megapage, 2-set a gigapage, negative-error
-// this return policy meant to facilitate the setting process so we don't need to 
-// set every single page in a superpage
+//static inline int set_flag_single(const void* vp, uint8_t flags, uint8_t flagmask)
+// Inputs: const void* vp - virtual pointer to set flag
+//         uint8_t flags - flags to set
+//         uint8_t flagmask - mask to indicate which flags to set
+// Outputs: None
+// Description: set the flags of a single page at virtual address vp
+//              if there is a superpage, set the flags of the superpage
+// Side effects: The entire page will be set to the new flags, no partial set
 static inline int set_flag_single(const void* vp, uint8_t flags, uint8_t flagmask){
     if(vp == NULL) return -EINVAL;
     uintptr_t vma = (uintptr_t)vp;
@@ -970,11 +983,17 @@ static inline int set_flag_single(const void* vp, uint8_t flags, uint8_t flagmas
     return 0;
 }
 
-// unmap and free a single page
-// return: 0 - success for a page, or the page is already unmaped
-//         1 - success for a megapage, or the megapage is already unmaped
-//         2 - success for a gigapage, or the gigapage is already unmaped
-//         negative - error
+//static inline int unmap_and_free_single(void* vp)
+// Inputs: const void* vp - virtual pointer to unmap and free
+// Outputs: 0 - success for a page, or the page is already unmaped
+//          1 - success for a megapage, or the megapage is already unmaped
+//          2 - success for a gigapage, or the gigapage is already unmaped
+//          negative - error
+// Description: unmap and free a single page at virtual address vp
+//              if there is a superpage, unmap and free the superpage
+// Side effects: The entire page will free the entire page, no partial free
+//               does not free and unmap global pages
+
 // WARNING: if trying to free part of a superpage, this function will return error because it's not allowed
 //
 // WARNING: one should NOT free a memory more than once, this function will free superpage all at once
@@ -1026,6 +1045,16 @@ static inline int unmap_and_free_single(void* vp){
     return 0;
 }
 
+//static inline int validate_vptr_single(const void* vp, uint8_t flags, uint8_t flagmask)
+// Inputs: const void* vp - virtual pointer to set flag
+//         uint8_t flags - flags to set
+//         uint8_t flagmask - mask to indicate which flags to set
+// Outputs: 0-valid page, 1-valid megapage, 2-valid gigapage, negative-error
+// Description: validate the flags of a single page at virtual address vp
+//              if there is a superpage, validate the flags of the superpage
+//              This function use soft check, i.e. only check the bits that are 1 in flags
+// Side effects: None
+
 // validate single page virtual address
 // return: 0-valid page, 1-valid megapage, 2-valid gigapage, negative-error
 static inline int validate_vptr_single(const void* vp, uint8_t flags, uint8_t flagmask){
@@ -1070,6 +1099,14 @@ static inline int validate_vptr_single(const void* vp, uint8_t flags, uint8_t fl
     if(soft_check_flags(l0_tab[VPN0(vma)].flags, flags, flagmask) != 1) return -EINVAL;
     return 0;
 }
+
+//static inline int check_flags(uint8_t flag1, uint8_t flag2, uint8_t mask)
+// Inputs: uint8_t flag1 - first flag to check
+//         uint8_t flag2 - second flag to check
+//         uint8_t mask - mask to indicate which flags to check
+// Outputs: 1 if matches, 0 if not
+// Description: check if the flags match based on the mask
+// Side effects: None
 
 // based on the mask check if two flags matched
 // a 1 bit in mask means that place needs to be checked
