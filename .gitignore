@@ -21,3 +21,7 @@ sys/tests/loadelftest.txt
 sys/tests/testelf
 usr/bin/goldshell
 usr/bin/goldshell.elf
+usr/games/doom
+usr/games/doom1.wad
+usr/games/doomlauncher
+usr/games/toasters

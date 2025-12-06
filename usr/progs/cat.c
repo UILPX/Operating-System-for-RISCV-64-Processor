@@ -15,7 +15,7 @@ void main(int argc, char * argv[]){//需要管几个吗
         fd = STDIN;
     }else if(argc == 2){
         fd = _open(NEW_FD, argv[1]);
-        if(fd < 0){printf("Bad FD\n"); return;}
+        if(fd < 0){printf("Bad FD %s\n", argv[1]); return;}
     }else{printf("cat: invalid argument\n"); return;}
 
     char buf[BUFSZ];
