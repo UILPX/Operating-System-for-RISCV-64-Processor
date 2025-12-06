@@ -250,6 +250,8 @@ int main()
 					if(_open(STDIN, argv[0]) < 0) {
 						// recover
 						*curr = prev;
+						_close(STDIN);
+						_uiodup(CONSOLEOUT, STDIN);
 						printf("Error: cannot open input file %s\n", argv[0]);
 						fin_found = -2;
 						break;
@@ -275,13 +277,22 @@ int main()
 					// _print("...\n");
 					_close(STDOUT);
 
-					_fscreate(argv[0]);
-					if(_open(STDOUT, argv[0]) < 0) {
-						// recover
-						*curr = prev;
-						printf("Error: cannot open output file %s\n", argv[0]);
-						fout_found = -2;
-						break;
+					int open_ret = _open(STDOUT, argv[0]);
+					if(open_ret < 0) {
+						if(open_ret == -6){
+							_fscreate(argv[0]);
+							_close(STDOUT);
+							_open(STDOUT, argv[0]);
+						}
+						else{
+							// recover
+							*curr = prev;
+							_close(STDOUT);
+							_uiodup(CONSOLEOUT, STDOUT);
+							printf("Error: cannot open output file %s\n", argv[0]);
+							fout_found = -2;
+							break;
+						}
 					}
 					// recover
 					*curr = prev;
