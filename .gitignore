@@ -19,3 +19,5 @@ usr/bin/xargs
 .vscode/launch.json
 sys/tests/loadelftest.txt
 sys/tests/testelf
+usr/bin/goldshell
+usr/bin/goldshell.elf

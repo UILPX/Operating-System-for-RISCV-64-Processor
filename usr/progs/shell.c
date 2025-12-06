@@ -274,6 +274,8 @@ int main()
 					_print(argv[0]);
 					_print("...\n");
 					_close(STDOUT);
+
+					_fscreate(argv[0]);
 					if(_open(STDOUT, argv[0]) < 0) {
 						// recover
 						*curr = prev;
@@ -367,10 +369,7 @@ int main()
 				// stdin fd is pipe_flag-1 if pipe_flag == PIPE_START_FD+2
 				// is pipe_flag+3 if pipe_flage == PIPE_START_FD
 				// stdout fd is always in pipe_flag we just piped
-				// pipe fd: prog1 (4,5) prog (6,7) prog3 (4,5) prog4 (6,7) prog5
-				_print("forking command ");
-				_print(argv[0]);
-				_print("...\n");
+				// pipe fd: prog1 (4,5) prog2 (6,7) prog3 (4,5) prog4 (6,7) prog5
 
 				int stdin_fd = 0;
 				if(pipe_flag == PIPE_START_FD) stdin_fd = pipe_flag + 3;
@@ -388,7 +387,15 @@ int main()
 					_uiodup(pipe_flag, STDOUT);
 				}
 
+				_close(PIPE_START_FD);
+				_close(PIPE_START_FD + 1);
+				_close(PIPE_START_FD + 2);
+				_close(PIPE_START_FD + 3);
+
 				// exec the command
+				_print("Executing command ");
+				_print(argv[0]);
+				_print("...\n");
 				_exec(EXEC_FD, argc, argv);
 				// if exec returns, there is an error
 				printf("Error: cannot execute command %s\n", argv[0]);
