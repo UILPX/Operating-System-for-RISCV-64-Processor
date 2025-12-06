@@ -243,9 +243,9 @@ int main()
 					char prev = *curr;
 					*curr = '\0';
 					fin_found = 1;
-					_print("Redirecting input ");
-					_print(argv[0]);
-					_print("...\n");
+					// _print("Redirecting input ");
+					// _print(argv[0]);
+					// _print("...\n");
 					_close(STDIN);
 					if(_open(STDIN, argv[0]) < 0) {
 						// recover
@@ -270,9 +270,9 @@ int main()
 					char prev = *curr;
 					*curr = '\0';
 					fout_found = 1;
-					_print("Redirecting output ");
-					_print(argv[0]);
-					_print("...\n");
+					// _print("Redirecting output ");
+					// _print(argv[0]);
+					// _print("...\n");
 					_close(STDOUT);
 
 					_fscreate(argv[0]);
@@ -337,9 +337,9 @@ int main()
 			cmd_cnt --;
 			if(cmd_cnt > 0){
 				// pipe is needed
-				_print("piping for command ");
-				_print(argv[0]);
-				_print("...\n");
+				// _print("piping for command ");
+				// _print(argv[0]);
+				// _print("...\n");
 				_close(pipe_flag);
 				_close(pipe_flag_2);
 				if(_pipe(&pipe_flag, &pipe_flag_2) != 0){
@@ -376,13 +376,13 @@ int main()
 				else	stdin_fd = pipe_flag - 1;
 				if(cmd_type == 2){
 					// not the first command, need to set up stdin
-					_print("Setting up stdin...\n");
+					// _print("Setting up stdin...\n");
 					_close(STDIN);
 					_uiodup(stdin_fd, STDIN);
 				}
 				if(cmd_cnt != 0){
 					// not the last command, need to set up stdout
-					_print("Setting up stdout...\n");
+					// _print("Setting up stdout...\n");
 					_close(STDOUT);
 					_uiodup(pipe_flag, STDOUT);
 				}
@@ -393,9 +393,9 @@ int main()
 				_close(PIPE_START_FD + 3);
 
 				// exec the command
-				_print("Executing command ");
-				_print(argv[0]);
-				_print("...\n");
+				// _print("Executing command ");
+				// _print(argv[0]);
+				// _print("...\n");
 				_exec(EXEC_FD, argc, argv);
 				// if exec returns, there is an error
 				printf("Error: cannot execute command %s\n", argv[0]);
@@ -413,14 +413,14 @@ int main()
 		}
 
 		// parent process, close all pipes
-		_print("Closing pipes...\n");
+		// _print("Closing pipes...\n");
 		_close(PIPE_START_FD);
 		_close(PIPE_START_FD + 1);
 		_close(PIPE_START_FD + 2);
 		_close(PIPE_START_FD + 3);
 
 		// wait for all children to exit
-		_print("Waiting for children to exit...\n\n");
+		// _print("Waiting for children to exit...\n\n");
 		for(int i = 0; i < cmd_forked; i++){
 			_wait(0); 
 		}
