@@ -492,7 +492,7 @@ int syspipe(int *wfdptr, int *rfdptr) {
 
     if(rfd_req < 0){
         for(int i = 0; i < PROCESS_UIOMAX; i++){
-            if(proc->uiotab[i] == NULL){
+            if(proc->uiotab[i] == NULL && i != wfd){
                 rfd = i;
                 break;
             }
