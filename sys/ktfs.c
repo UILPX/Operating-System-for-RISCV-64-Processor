@@ -187,6 +187,8 @@ int mount_ktfs(const char* name, struct cache* cache) {
  */
 int ktfs_open(struct filesystem* fs, const char* name, struct uio** uioptr) {
     if(fs == NULL || name == NULL || uioptr == NULL) return -EINVAL;
+    size_t len = strlen(name);
+    if(len == 0 || len > KTFS_MAX_FILENAME_LEN) return -EINVAL;
     //struct ktfs_fs * kfs = (struct ktfs_fs *)fs; //for direct fs pointer
     struct ktfs_fs * kfs = (struct ktfs_fs*)fs;//gkfs;
 

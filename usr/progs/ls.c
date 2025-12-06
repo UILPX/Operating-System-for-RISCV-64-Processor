@@ -24,7 +24,7 @@ void main(int argc, char * argv[]){
         int fd = _open(NEW_FD, path);
         if(fd < 0){printf("%d err when open %s\n", fd, argv[i]); continue;}
         //print the current path
-        printf("%s:\n", argv[i]);
+        //printf("%s:\n", argv[i]);
         char filename[MAX_FILENAME_LEN];
         //print all the file under that path
         while(1){
