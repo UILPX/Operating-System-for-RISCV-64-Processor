@@ -158,7 +158,7 @@ int sysexit(void) {
  */
 
 int sysexec(int fd, int argc, char **argv) { 
-    struct process * proc = proctab[0]; // only main_proc for cp2
+    struct process * proc = running_thread_process(); 
     if (fd < 0 || fd >= PROCESS_UIOMAX || !proc->uiotab[fd]) return -EBADFD;
     return process_exec(proc->uiotab[fd], argc, argv);
 }
@@ -307,7 +307,7 @@ int sysfsdelete(const char *path) {
 int sysopen(int fd, const char *path) { 
     //lowk do the same as create and delete to start
     int return_code;
-    struct process* proc = proctab[0];
+    struct process* proc = running_thread_process();
     if(!proc) return -EINVAL;
 
     // validate the current path
@@ -372,7 +372,7 @@ int sysopen(int fd, const char *path) {
  */
 
 int sysclose(int fd) { 
-    struct process * proc = proctab[0];
+    struct process * proc = running_thread_process();
     if (fd < 0 || fd >= PROCESS_UIOMAX) return -EBADFD;
     if (proc->uiotab[fd] == NULL) return -EBADFD;
 
@@ -394,7 +394,7 @@ int sysclose(int fd) {
  */
 
 long sysread(int fd, void *buf, size_t bufsz) { 
-    struct process * proc = proctab[0];
+    struct process * proc = running_thread_process();
     if (fd < 0 || fd >= PROCESS_UIOMAX) return -EBADFD; // validate file desc
     if (proc->uiotab[fd] == NULL) return -EBADFD;
     if(buf == NULL || bufsz == 0) return -EINVAL;
@@ -418,7 +418,7 @@ long sysread(int fd, void *buf, size_t bufsz) {
 
 
 long syswrite(int fd, const void *buf, size_t len) { 
-    struct process * proc = proctab[0];
+    struct process * proc = running_thread_process();
     if (fd < 0 || fd >= PROCESS_UIOMAX) return -EBADFD; // validate file desc
     if (proc->uiotab[fd] == NULL) return -EBADFD;
     if(buf == NULL || len == 0) return -EINVAL;
@@ -441,7 +441,7 @@ long syswrite(int fd, const void *buf, size_t len) {
  */
 
 int sysfcntl(int fd, int cmd, void *arg) { 
-    struct process * proc = proctab[0];
+    struct process * proc = running_thread_process();
     if (fd < 0 || fd >= PROCESS_UIOMAX) return -EBADFD;
     if (proc->uiotab[fd] == NULL) return -EBADFD;
 
@@ -459,7 +459,7 @@ int sysfcntl(int fd, int cmd, void *arg) {
  * descriptor is already in use, or if no descriptors are found available.
  */
 int syspipe(int *wfdptr, int *rfdptr) {
-    struct process * proc = proctab[0];
+    struct process * proc = running_thread_process();
     if(proc == NULL) return -EINVAL;
     if(wfdptr == NULL || rfdptr == NULL) return -EINVAL;
 
@@ -529,7 +529,7 @@ int syspipe(int *wfdptr, int *rfdptr) {
  */
 
 int sysuiodup(int oldfd, int newfd) { 
-    struct process* proc = proctab[0];
+    struct process* proc = running_thread_process();
     if (oldfd < 0 || oldfd >= PROCESS_UIOMAX) return -EBADFD;
     if (newfd < 0 || newfd >= PROCESS_UIOMAX) return -EBADFD;
     if (proc->uiotab[oldfd] == NULL) return -EBADFD;
