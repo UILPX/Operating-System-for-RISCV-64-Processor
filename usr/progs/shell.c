@@ -274,6 +274,8 @@ int main()
 					_print(argv[0]);
 					_print("...\n");
 					_close(STDOUT);
+
+					_fscreate(argv[0]);
 					if(_open(STDOUT, argv[0]) < 0) {
 						// recover
 						*curr = prev;
