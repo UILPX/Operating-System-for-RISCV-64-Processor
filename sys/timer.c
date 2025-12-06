@@ -218,7 +218,6 @@ void handle_timer_interrupt(void) {
     //update time
     while(now >= next_time){
         next_time += switch_time;
-        now = rdtime();
     }
     //set the new time to wake
     unsigned long long stcmp_time = next_time;
