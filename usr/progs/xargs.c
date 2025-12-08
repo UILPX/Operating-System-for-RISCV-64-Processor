@@ -6,6 +6,7 @@ command specified in its arguments with those items as additional arguments.
 #include "string.h"
 
 #define BUFSIZE 1024
+#define CMDSIZE 128
 #define MAXARGS 8
 #define STDIN 0
 #define STDOUT 1
@@ -53,7 +54,33 @@ void main(int argc, char * argv[]){
     // parse buf into arguments
     cmd_argc = 1;
     char* cmd_argv[MAXARGS + 1];
-    cmd_argv[0] = argv[1]; // first argument is the command
+
+    // check for mounting
+    char cmd_buf[CMDSIZE];
+    if(argv[1][0] == 'c' && argv[1][1] == '/'){
+        cmd_argv[0] = argv[1];
+    }
+    else{
+        // need to mount
+        cmd_buf[0] = 'c';
+        cmd_buf[1] = '/';
+        for(int i = 0;; i++){
+            if(i+2 >= CMDSIZE){
+                printf("xargs: Err command name too long\n");
+                return;
+            }
+            cmd_buf[i+2] = argv[1][i];
+            if(argv[1][i] == '\0') break;
+        }
+        cmd_argv[0] = cmd_buf;
+    }
+
+    // copying the xargs command arguments
+    while(cmd_argc < argc - 1){
+        cmd_argv[cmd_argc] = argv[cmd_argc+1];
+        cmd_argc++;
+    }
+
     for(int i = 0; i < char_read;){
         while(buf[i] == ' '){
             buf[i] = '\0';
@@ -81,7 +108,7 @@ void main(int argc, char * argv[]){
     // }
 
     // execution
-    int fd = _open(-1, argv[1]); // open command
+    int fd = _open(-1, cmd_argv[0]); // open command
     if(fd < 0){
         printf("xargs: Err cannot open command %s, error: %d\n", argv[1], fd);
         return;
