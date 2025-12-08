@@ -249,22 +249,24 @@ void vioblk_attach(volatile struct virtio_mmio_regs* regs, int irqno) {
     vbd->irqno = irqno;
     vbd->opened = 0;
     vbd->vq.desc = kcalloc(3, sizeof(struct virtq_desc)); // chain 3 descriptors
-    vbd->vq.avail = kcalloc(1, VIRTQ_AVAIL_SIZE(3));
+    vbd->vq.avail = kcalloc(1, VIRTQ_AVAIL_SIZE(3)); // avail and used ring are also size 3
     vbd->vq.used = kcalloc(1, VIRTQ_USED_SIZE(3));
     vbd->last_used = 0;
     vbd->blksz = blksz;
-    vbd->capacity = ((unsigned long long)regs->config.blk.capacity) * blksz;
+    vbd->capacity = ((unsigned long long)regs->config.blk.capacity) * blksz; // max # of blocks * blksz
 
+    // initialize lock and condition
     lock_init(&vbd->blk_lock);
     condition_init(&vbd->data_ready, "vioblk.used");
 
     virtio_attach_virtq (regs, 0, 3, (uintptr_t)vbd->vq.desc, 
-        (uintptr_t)vbd->vq.used, (uintptr_t)vbd->vq.avail); // attach avail & used
+        (uintptr_t)vbd->vq.used, (uintptr_t)vbd->vq.avail); // attach avail & used ring buffers
 
     regs->status |= VIRTIO_STAT_DRIVER_OK; //set the driver to OK
     // fence o,oi
     __sync_synchronize();
 
+    // initialize and register device
     storage_init(&vbd->base, &vioblk_storage_intf, vbd->capacity);
     register_device(VIOBLK_NAME, DEV_STORAGE, vbd);
 
@@ -278,8 +280,8 @@ static int vioblk_storage_open(struct storage* sto) {
         return -EINVAL;
 
     virtio_enable_virtq(vbd->regs, 0);
-    vbd->last_used = vbd->vq.used->idx;
-    enable_intr_source (
+    vbd->last_used = vbd->vq.used->idx; // track last used
+    enable_intr_source ( // enable interrupts
         vbd->irqno,
         VIOBLK_INTR_PRIO,
         vioblk_isr,
@@ -293,8 +295,9 @@ static int vioblk_storage_open(struct storage* sto) {
 static void vioblk_storage_close(struct storage* sto) {
     // FIXME
     struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
-    if(!vbd->opened) return;
+    if(!vbd->opened) return; // do nothing
 
+    // same as in mp2: close device by resetting virtqueue and disabling interrupts
     virtio_reset_virtq(vbd->regs, 0);
     disable_intr_source(vbd->irqno);
     vbd->opened = 0;
@@ -306,28 +309,28 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
     struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
     struct virtio_blk_req req;
     if (!sto || !buf || !vbd->opened) return -EINVAL;
-    if ((pos >= vbd->capacity) || (pos % vbd->blksz != 0)) return 0; // nothing to read/write
+    if ((pos >= vbd->capacity) || (pos % vbd->blksz != 0)) return 0; // if outside capacity or postition not aligned, doesn't work (storage_fetch also checks)
 
-    bytecnt = (bytecnt / vbd->blksz) * vbd->blksz;  // round down bytecnt 
-    if (bytecnt == 0) return 0;
-    if (pos + bytecnt > vbd->capacity) {
+    bytecnt = (bytecnt / vbd->blksz) * vbd->blksz;  // round down bytecnt to a multiple of blksz
+    if (bytecnt == 0) return 0; // anything under 512 gets rounded down to 0
+    if (pos + bytecnt > vbd->capacity) { // if we end up trying to write past the device, cut down bytecnt
         bytecnt = ((vbd->capacity - pos)/vbd->blksz) * vbd->blksz; // how many bytes actually fit? then round down
         if (bytecnt == 0) return 0;
     }
 
     int bytes_done = 0;
-    //uint8_t *temp_buf = kmalloc(vbd->blksz);
-    uint8_t temp_buf[vbd->blksz];
-    //if (!temp_buf) return -ENOMEM;
+    uint8_t temp_buf[vbd->blksz]; // temporary buffer to hold an entire block. do NOT dynamically allocate
+    // temp_buf protects against the case where we try to fetch from the middle of a sector (eg. trying to get 100 bytes starting at byte 200 of 512)
+    // since vioblk does not allow partial reads, we MUST read the entire thing, then extract what we need
     lock_acquire(&vbd->blk_lock);
 
-    while (bytes_done < bytecnt){
-        int bytes_to_copy = bytecnt - bytes_done;
+    while (bytes_done < bytecnt){ // have we gotten the max number of bytes that we can?
+        int bytes_to_copy = bytecnt - bytes_done; // the amount of bytes we will try to get
         int offset = (pos + bytes_done) % vbd->blksz; // where in the sector are we starting?
         int remaining_in_sector = vbd->blksz - offset;
         if (bytes_to_copy > remaining_in_sector) bytes_to_copy = remaining_in_sector;
 
-        memset(temp_buf, 0, vbd->blksz); 
+        memset(temp_buf, 0, vbd->blksz); // clear stale data
 
         // set up the request
         req.type = VIRTIO_BLK_T_IN;
@@ -335,52 +338,52 @@ static long vioblk_storage_fetch(struct storage* sto, unsigned long long pos, vo
         req.sector = (pos + bytes_done) / vbd->blksz;
         req.status = 0;
 
-        // fill descriptors: header, data, status
-        // header
+        // fill descriptors: header, data, status (vioblk has 3 descriptors vs viorng has 1)
+        // descriptor 0: header
         vbd->vq.desc[0].addr = (uintptr_t)&req; 
-        vbd->vq.desc[0].len = 16; // header = sizeof(type+reserved+sector)
+        vbd->vq.desc[0].len = 16; // header = sizeof(type+reserved+sector) = 16 bytes
         vbd->vq.desc[0].flags = VIRTQ_DESC_F_NEXT;
         vbd->vq.desc[0].next =  1;
 
-        //data
+        // descriptor 1: data buffer (device writes into it)
         vbd->vq.desc[1].addr = (uintptr_t)temp_buf; 
         vbd->vq.desc[1].len = vbd->blksz; 
         vbd->vq.desc[1].flags = VIRTQ_DESC_F_WRITE | VIRTQ_DESC_F_NEXT;
         vbd->vq.desc[1].next =  2;
 
-        //status
+        //descriptor 2: status (written by device)
         vbd->vq.desc[2].addr = (uint64_t)&req.status;
         vbd->vq.desc[2].len = 1; 
         vbd->vq.desc[2].flags = VIRTQ_DESC_F_WRITE;
         vbd->vq.desc[2].next = 0;
 
         //send to device
-        vbd->vq.avail->ring[vbd->vq.avail->idx % 3] = 0;
-        __sync_synchronize();
+        vbd->vq.avail->ring[vbd->vq.avail->idx % 3] = 0; // place into avail ring
+        __sync_synchronize(); // used to ensure descriptors are visible
         vbd->vq.avail->idx++;
         __sync_synchronize();
-        virtio_notify_avail(vbd->regs, 0);
+        virtio_notify_avail(vbd->regs, 0); // tell device that something is waiting
 
         int pie = disable_interrupts();
         while (vbd->last_used == vbd->vq.used->idx){
-            condition_wait(&vbd->data_ready);
+            condition_wait(&vbd->data_ready); // sleep while waiting for data
         }
         restore_interrupts(pie);
         vbd->last_used++;
 
         memcpy((char*)buf + bytes_done, temp_buf + offset, bytes_to_copy); // copy into the buffer, with an offset of bytes_read to ensure no overlap
 
-        bytes_done += bytes_to_copy;
+        bytes_done += bytes_to_copy; // add on actual number of bytes we fetched
     }
 
     lock_release(&vbd->blk_lock);
-    //kfree(temp_buf);
-    return bytes_done;
+    return bytes_done; // return number of bytes read from the device
 }
 
 static long vioblk_storage_store(struct storage* sto, unsigned long long pos, const void* buf,
                                  unsigned long bytecnt) {
     // FIXME
+    // basically the same as fetch
     struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
     struct virtio_blk_req req;
     if (!sto || !buf || !vbd->opened) return -EINVAL;
@@ -394,9 +397,7 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
     }
     
     int bytes_done = 0;
-    //uint8_t *temp_buf = kmalloc(vbd->blksz);
     uint8_t temp_buf[vbd->blksz];
-    //if (!temp_buf) return -ENOMEM;
     lock_acquire(&vbd->blk_lock);
 
     while (bytes_done < bytecnt){
@@ -451,7 +452,6 @@ static long vioblk_storage_store(struct storage* sto, unsigned long long pos, co
     }
 
     lock_release(&vbd->blk_lock);
-    //kfree(temp_buf);
     return bytes_done;
 }
 
@@ -461,7 +461,7 @@ static int vioblk_storage_cntl(struct storage* sto, int op, void* arg) {
     struct vioblk_storage * const vbd = (void*)sto - offsetof(struct vioblk_storage, base);
 
         switch (op) {
-        case FCNTL_GETEND: // only one op we care about
+        case FCNTL_GETEND: // only one op we care about -- just getting the capacity
             if (!arg) return -EINVAL;
             *(unsigned long long *)arg = vbd->capacity;
             return 0;
@@ -473,16 +473,16 @@ static int vioblk_storage_cntl(struct storage* sto, int op, void* arg) {
 
 static void vioblk_isr(int irqno, void* aux) {
     // FIXME
+    // null checks
     if (!aux) return;
     struct vioblk_storage* vbd = (struct vioblk_storage*)aux;
     if(!vbd->regs) return;
 
-
     uint32_t intr_status = vbd->regs->interrupt_status; // get current interrupt status
     if (intr_status != 0){
-        vbd->regs->interrupt_ack = intr_status;
+        vbd->regs->interrupt_ack = intr_status; // set interrupt acknowledge bit for vioblk
         __sync_synchronize();
-        condition_broadcast(&vbd->data_ready); 
+        condition_broadcast(&vbd->data_ready); // wake up all threads
     }
 
     return;
