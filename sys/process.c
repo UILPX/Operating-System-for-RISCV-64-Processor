@@ -87,7 +87,6 @@ int process_exec(struct uio* exefile, int argc, char** argv) {
     // FIXME
     // clear currently running process memory/stack, replace with new executable
     assert(procmgr_initialized);
-    //struct process* proc = proctab[0]; // pid 0 = main_proc
 
     //build new stack
     void* phys_page = alloc_phys_page();
@@ -96,8 +95,8 @@ int process_exec(struct uio* exefile, int argc, char** argv) {
     if (stack_size < 0) return stack_size;
 
     void* stack_page = (void*)(UMEM_END_VMA - PAGE_SIZE); //umem_end_vma = top of user virt memory 
-    reset_active_mspace();
-    map_page((uintptr_t)stack_page, phys_page, PTE_R | PTE_W | PTE_U);
+    reset_active_mspace(); // clear entire mem space
+    map_page((uintptr_t)stack_page, phys_page, PTE_R | PTE_W | PTE_U); // map to virtual memory
 
     // load elf
     void (*entry)(void); // function pointer bc that's what elf_load takes
@@ -141,7 +140,7 @@ int process_fork(const struct trap_frame* tfr) { // tfr belongs to parent proces
     struct process * child = kcalloc(1, sizeof(struct process)); // no more static allocation
     if (!child) return -ENOMEM;
     child->pid = slot;
-    child->mtag = clone_active_mspace(); // changed for cp3
+    child->mtag = clone_active_mspace(); // child needs its own memory space to run in
     if (!child->mtag){
         kfree(child); // child can't run 
         return -ENOMEM;
@@ -154,21 +153,20 @@ int process_fork(const struct trap_frame* tfr) { // tfr belongs to parent proces
         }
     }
 
-    // copy trap frame
-    struct trap_frame * child_tfr = kmalloc(sizeof(struct trap_frame)); // changed for cp3
+    // copy trap frame (we use parent's trap frame for child startup)
+    struct trap_frame * child_tfr = kmalloc(sizeof(struct trap_frame)); 
     if (!child_tfr) {
         kfree(child);
         return -ENOMEM;
     } 
-    *child_tfr = *tfr;
-    //child_tfr->a0 = 0; // return 0 to child -- done in fork_func
+    *child_tfr = *tfr; 
 
     proctab[slot] = child; // add child to process table
 
     //spawn a new thread for the child -- fork_func is the entry point
-    struct condition *fork_done = kmalloc(sizeof(struct condition));
+    struct condition *fork_done = kmalloc(sizeof(struct condition)); // must use kmalloc, otherwise stack gets corrupted
     condition_init(fork_done, "fork_done");
-    // pass a FUNCTION POINTER, don't call the actual fork_func function
+    // pass a FUNCTION POINTER for fork_func, then give child the copied trap frame
     int child_tid = spawn_thread("child", (void(*)(void))fork_func, fork_done, child_tfr); // arguments are passed as a0 and a1 when thread created
     if (child_tid < 0){
         proctab[slot] = NULL;
@@ -180,7 +178,7 @@ int process_fork(const struct trap_frame* tfr) { // tfr belongs to parent proces
     thread_set_process(child_tid, child); // link them together
     child->tid = child_tid;
 
-    condition_wait(fork_done);  
+    condition_wait(fork_done); // TECHNICALLY not needed, but matches spec -- if not making a copy, prevent child/parent from altering tfr at same time
     return child_tid; // return tid to the parent
 }
 
@@ -194,10 +192,8 @@ int process_fork(const struct trap_frame* tfr) { // tfr belongs to parent proces
 void process_exit(void) {
     // FIXME
     // discard memory space, close uio, free memory, exit thread
-    // free process struct
-
     struct process* proc = running_thread_process();
-    discard_active_mspace();
+    discard_active_mspace(); // discard and return to main process
 
     for (int i = 0; i < PROCESS_UIOMAX; i++){
         if (proc->uiotab[i]) { // if uio exists
@@ -207,7 +203,7 @@ void process_exit(void) {
     }
 
     proctab[proc->pid] = NULL;
-    if (proc != &main_proc){
+    if (proc != &main_proc){ // main process can never be freed
         kfree(proc);
     }
     running_thread_exit();
@@ -300,6 +296,6 @@ void fork_func(struct condition* done, struct trap_frame* tfr) {
         kfree(done);
     }
     tfr->a0 = 0; // return 0 to child
-    //running_thread_yield(running_thread());
     trap_frame_jump(tfr,  running_thread_stack_base()); // go to user mode
+    // never returns -- parent and child now running concurrently
 }
