@@ -34,7 +34,8 @@ ALL_TARGETS = \
 	echo \
 	ls \
 	xargs \
-	date
+	date \
+	about \
 
 CFLAGS = -Wall -fno-omit-frame-pointer -ggdb -gdwarf-2
 CFLAGS += -mcmodel=medany -fno-pie -no-pie -march=rv64g -mabi=lp64d
