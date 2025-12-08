@@ -24,7 +24,8 @@ void main(int argc, char * argv[]){
         while(1){
             long bytes_read = _read(fd, filename, MAX_FILENAME_LEN);
             if(bytes_read == 0) break;
-            if(bytes_read < 0){printf("fail read root"); break;};
+            if(bytes_read < 0){printf("fail read root"); break;}
+            if(bytes_read > 0 && filename[bytes_read - 1] == '\0') bytes_read--;
             long bytes_write = _write(STDOUT, filename, bytes_read);
             if(bytes_write < bytes_read){printf("err writing to stdout\n"); break;}
 
@@ -49,6 +50,7 @@ void main(int argc, char * argv[]){
             long bytes_read = _read(fd, filename, MAX_FILENAME_LEN);
             if(bytes_read == 0) break;
             if(bytes_read < 0){printf("read err with %s, err %d, prev file is %s\n", argv[i], bytes_read, filename); break;};
+            if(bytes_read > 0 && filename[bytes_read - 1] == '\0') bytes_read--;
             long bytes_write = _write(STDOUT, filename, bytes_read);
             if(bytes_write < bytes_read){printf("err writing to stdout\n"); break;}
 
