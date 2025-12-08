@@ -1054,9 +1054,6 @@ static inline int unmap_and_free_single(void* vp){
 //              if there is a superpage, validate the flags of the superpage
 //              This function use soft check, i.e. only check the bits that are 1 in flags
 // Side effects: None
-
-// validate single page virtual address
-// return: 0-valid page, 1-valid megapage, 2-valid gigapage, negative-error
 static inline int validate_vptr_single(const void* vp, uint8_t flags, uint8_t flagmask){
     if(vp == NULL) return -EINVAL;
     uintptr_t vma = (uintptr_t)vp;
@@ -1105,12 +1102,9 @@ static inline int validate_vptr_single(const void* vp, uint8_t flags, uint8_t fl
 //         uint8_t flag2 - second flag to check
 //         uint8_t mask - mask to indicate which flags to check
 // Outputs: 1 if matches, 0 if not
-// Description: check if the flags match based on the mask
+// Description: check if the flags match based on the mask exactly
+//              the flags must match exactly on the bits indicated by the mask
 // Side effects: None
-
-// based on the mask check if two flags matched
-// a 1 bit in mask means that place needs to be checked
-// return 1 if matches, 0 if not
 static inline int check_flags(uint8_t flag1, uint8_t flag2, uint8_t mask){
     for(int i = 0; i < 8; i++){
         uint8_t bit_mask = 1 << i;
@@ -1123,10 +1117,16 @@ static inline int check_flags(uint8_t flag1, uint8_t flag2, uint8_t mask){
     return 1;
 }
 
-// based on the mask check if two flags on answer_flag 1s
-// a 1 bit in mask means that place needs to be checked
-// i.e. only check the bits that are 1 in answer_flag
-// return 1 if matches, 0 if not
+//static inline int soft_check_flags(uint8_t check_flag, uint8_t answer_flag, uint8_t mask)
+// Inputs: uint8_t check_flag - flag to check
+//         uint8_t answer_flag - the flag provided as correct flag
+//         uint8_t mask - mask to indicate which flags to check
+// Outputs: 1 if matches, 0 if not
+// Description: check if the flags match based on the mask
+//              soft check means only check the bit 1 in answer_flag
+//             i.e. if a bit is 1 in answer_flag, it should be one in check_flag
+//                 if a bit is 0 in answer_flag, we don't care about that bit in check_flag
+// Side effects: None
 static inline int soft_check_flags(uint8_t check_flag, uint8_t answer_flag, uint8_t mask){
     for(int i = 0; i < 8; i++){
         uint8_t bit_mask = 1 << i;
@@ -1139,9 +1139,14 @@ static inline int soft_check_flags(uint8_t check_flag, uint8_t answer_flag, uint
     return 1;
 }
 
-// based on the mask and the tar flags, return modified given flags
-// a 1 bit in mask means that place needs to be matched
-// return the mapped flag
+//static inline uint8_t set_flags(uint8_t given, uint8_t tar, uint8_t mask)
+// Inputs: uint8_t given - the old flag
+//         uint8_t tar - the flag to set towards
+//         uint8_t mask - mask to indicate which flags to check
+// Outputs: the mmodified flag
+// Description: set the given flags towards the target flags based on the mask
+//              the setting is exact setting which means we won't ignore 0 in tar
+// Side effects: None
 static inline uint8_t set_flags(uint8_t given, uint8_t tar, uint8_t mask){
     uint8_t new_flags = given;
     for(int i = 0; i < 8; i++){
@@ -1155,7 +1160,14 @@ static inline uint8_t set_flags(uint8_t given, uint8_t tar, uint8_t mask){
     return new_flags;
 }
 
-// free the table in active memory space on a path that is empty
+//static inline void free_path_table(uintptr_t vma)
+// Inputs: uintptr_t vma - virtual memory address to free path table on
+// Outputs: None
+// Description: go through the vma in the active memory space, check if any table in this path is empty
+//              if any table is empty, free it and update its parent pte
+// Side effects: this will free page tables if they are empty and set the "v" flag in parent pte to 0
+//             it will not check the flags other than "v" flag, so it may free global tables if there 
+//             is no mapping in it
 static inline void free_path_table(uintptr_t vma){
     if(wellformed(vma) == 0) return;
     if(vma % PAGE_SIZE != 0) return;
@@ -1198,7 +1210,13 @@ static inline void free_path_table(uintptr_t vma){
     return;
 }
 
-// coalesce adding to the free chunk list
+//static inline void coalesce_insert(struct page_chunk* pc)
+// Inputs: struct page_chunk* pc - page chunk to insert into free chunk list
+// Outputs: None
+// Description: put a page chunk back to the free chunk list, coalesce if possible
+// Side effects: this will automatically sort the chunk list based on address order
+//               and will assume the chunk list is already sorted. if coalescing
+//               happens, the chunk will be merged into one chunk
 static inline void coalesce_insert(struct page_chunk* pc){
     struct page_chunk* curr = free_chunk_list;
     struct page_chunk* prev = NULL;
