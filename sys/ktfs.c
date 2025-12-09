@@ -871,7 +871,7 @@ long ktfs_listing_read(struct uio* uio, void* buf, unsigned long bufsz) {
 
 //helper functions
 
-//read_dentry
+//read_dentry at the index location passed in
 static int read_dentry(struct ktfs_fs * kfs, uint32_t idx, struct ktfs_dir_entry *out) {
     void *block;
     int err;
@@ -913,7 +913,7 @@ static int read_dentry(struct ktfs_fs * kfs, uint32_t idx, struct ktfs_dir_entry
     return 0;
 }
 
-
+//write the dentry passin to the passin index location
 static int write_dentry(struct ktfs_fs *kfs, uint32_t idx, struct ktfs_dir_entry *in) {
     void *iblock;
     int err;
@@ -970,6 +970,7 @@ static int write_dentry(struct ktfs_fs *kfs, uint32_t idx, struct ktfs_dir_entry
     return 0;
 }
 
+//remove a dentry with given name, decrease the size of root inode
 static int remove_dentry(struct ktfs_fs * kfs, const char * name){
     //get dentry size
     uint32_t iblk = kfs->sb.root_directory_inode / inum;
@@ -1028,7 +1029,7 @@ static int remove_dentry(struct ktfs_fs * kfs, const char * name){
 }
 
 
-//bitmap edit logic
+//change the bitmap bit to input value, only used to clear
 static int ktfs_bitmap_update(struct ktfs_fs * kfs, uint32_t base_blk, uint32_t bitnum, int set_bit){
     //use blknum to calculate which bitmap
     uint32_t bitsz = blksz * 8;//8bit/byte
@@ -1051,7 +1052,7 @@ static int ktfs_bitmap_update(struct ktfs_fs * kfs, uint32_t base_blk, uint32_t 
     return 0;
 }
 
-//helper to get empty block
+//read the bitmap and find a empty block,set to used before return, work for both inode and block
 static int getempty(struct ktfs_fs * kfs, uint32_t base_blk, uint32_t end_blk, uint32_t * idx){
     void * block;
     int err;
@@ -1089,13 +1090,14 @@ static int getemptyblock(struct ktfs_fs * kfs, uint32_t * blknum){
     return 0;
 }
 
+
 static int getemptyinode(struct ktfs_fs * kfs, uint32_t * blknum){
     int err = getempty(kfs, 1, kfs->bitmapblock_offset, blknum);
     if(err) return -ENOINODEBLKS;
     return 0;
 }
 
-//base helper for grow inode
+//grow the inode block to enough block, also allocate block for indirect and dindirect block
 static int ktfs_grow_inode_blocks(struct ktfs_fs * kfs, uint32_t inode_num, uint32_t new_size){
     void * block;
     int err;
@@ -1338,7 +1340,7 @@ static int ktfs_grow_inode_blocks(struct ktfs_fs * kfs, uint32_t inode_num, uint
 }
 
 
-//grow file, check less than max file size
+//grow file to the new size, check less than max file size
 static int ktfs_grow_file(struct ktfs_file * file, uint32_t new_size){
     struct ktfs_fs * kfs = file->fs;
     uint32_t old_size = file->size;
@@ -1375,7 +1377,7 @@ static int ktfs_grow_dentry(struct ktfs_fs * kfs, uint32_t root_inum, uint32_t n
     uint32_t new_size = new_count * KTFS_DENSZ;
     return ktfs_grow_inode_blocks(kfs, root_inum, new_size);
 }
-
+//pass in an inode, get the block number with the right index, works for both root inode(dentry) and file
 static int get_data_block_num(struct ktfs_fs * kfs, const struct ktfs_inode * inode, uint32_t i, uint32_t * blknum_out){
     void * block;
     int err;

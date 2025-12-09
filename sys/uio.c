@@ -152,7 +152,7 @@ static struct uio_intf pipe_write_intf = {
     .cntl = &pipe_cntl,
 };
 
-
+//close pipe struct, only free the buffer if both side close
 static void pipe_close(struct uio * uio){//如果另外一个close了pipe，这个要close吗，还是只是不等
     if(uio == NULL) return;
     struct pipe_uio * pipe_uio = (struct pipe_uio *)uio;
@@ -190,6 +190,7 @@ static void pipe_close(struct uio * uio){//如果另外一个close了pipe，这�
     return;
 }
 
+//read from pipe location like uart
 static long pipe_read(struct uio * uio, void * buf, unsigned long bufsz){//还需要disable interrupts吗,应该把所有的byte都写完吗
     //不用check 是不是write，需要check对面还在不在，如果不在call close
     if(uio == NULL || buf == NULL) return -EINVAL;
@@ -228,6 +229,7 @@ static long pipe_read(struct uio * uio, void * buf, unsigned long bufsz){//还�
     return bytes_copy;
 }
 
+//write to pipe buffer like uart
 static long pipe_write(struct uio * uio, const void * buf, unsigned long buflen){
     if(uio == NULL || buf == NULL) return -EINVAL;
     struct pipe_uio * pipe_uio = (struct pipe_uio *)uio;
@@ -270,6 +272,7 @@ static long pipe_write(struct uio * uio, const void * buf, unsigned long buflen)
     return bytes_copy;
 }
 
+//allocate mamory space to create a pipe, two pipe struct that point to one buffer
 void create_pipe(struct uio **wptr, struct uio **rptr){
     if(wptr == NULL || rptr == NULL) return;
     //allocate space
